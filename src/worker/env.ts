@@ -20,4 +20,9 @@ export interface Env {
   // Set via `wrangler secret put ANTHROPIC_API_KEY` (local: .dev.vars).
   // Optional: when unset, feedback is not reviewed and every post is notified as is.
   ANTHROPIC_API_KEY?: string;
+  // ソフト指しの自動制限の線と基準（JSON。fairplay.ts）。Set via `wrangler secret put FAIRPLAY_CONFIG`.
+  // Optional: when unset, nobody becomes a candidate or is restricted.
+  FAIRPLAY_CONFIG?: string;
+  // 採点の Worker（web-shogi-fairplay）の Durable Object。手元やテストで動いていなければ呼べないだけ
+  FAIRPLAY?: DurableObjectNamespace;
 }

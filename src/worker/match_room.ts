@@ -31,13 +31,15 @@ import type {
 } from "./protocol";
 import type { Env } from "./env";
 import type { Score } from "./rating";
-import { applyMatchRating } from "./rating_store";
+import { applyMatchRating, type PlayerBefore } from "./rating_store";
+import { detectLines, FP_CANDIDATE, FP_NONE, parseLineConfig, wakeScorer } from "./fairplay";
 import {
   appendPly,
   clampAway,
   normalizeDevice,
   plyCount,
   saveGameRecord,
+  type SavedWindows,
   UNKNOWN_PLY,
 } from "./game_record";
 import { normalizeInitialPosition } from "../shared/initial_position";
@@ -100,6 +102,20 @@ export const TC_ALLOWED: Record<"total" | "per_move", readonly number[]> = {
   per_move: [60, 30, 10],
 };
 
+type FpMeta = { sente: PlayerBefore; gote: PlayerBefore };
+
+/** match.fp_meta（finalizeGameOver が書く）を読む。無い・壊れているときは null */
+function parseFpMeta(text: string | null | undefined): FpMeta | null {
+  if (!text) return null;
+  try {
+    const value = JSON.parse(text) as FpMeta;
+    const ok = (b: PlayerBefore | undefined) => typeof b?.games === "number" && typeof b?.fpState === "number";
+    return ok(value?.sente) && ok(value?.gote) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 type MatchRow = {
   room_code: string;
   created_at: number;
@@ -158,6 +174,9 @@ type MatchRow = {
   gote_device: string | null;
   // 0 = 記録をまだ保存していない、1 = 保存した（または諦めた）
   record_state: number | null;
+  // 対局前の両者の勝ち＋負け＋引き分けと、ソフト指しの自動制限の状態（JSON。finalizeGameOver が書き、
+  // 記録の保存で使う）。実力値が付かなかった対局は NULL
+  fp_meta: string | null;
   record_attempts: number | null;
 };
 
@@ -235,7 +254,8 @@ export class MatchRoom extends DurableObject<Env> {
         sente_device TEXT,
         gote_device TEXT,
         record_state INTEGER NOT NULL DEFAULT 0,
-        record_attempts INTEGER NOT NULL DEFAULT 0
+        record_attempts INTEGER NOT NULL DEFAULT 0,
+        fp_meta TEXT
       )
     `);
   }
@@ -278,6 +298,7 @@ export class MatchRoom extends DurableObject<Env> {
       "ALTER TABLE match ADD COLUMN gote_device TEXT",
       "ALTER TABLE match ADD COLUMN record_state INTEGER NOT NULL DEFAULT 0",
       "ALTER TABLE match ADD COLUMN record_attempts INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE match ADD COLUMN fp_meta TEXT",
     ]) {
       try {
         this.ctx.storage.sql.exec(ddl);
@@ -640,7 +661,7 @@ export class MatchRoom extends DurableObject<Env> {
   private async saveRecord(row: MatchRow, nowMs: number): Promise<void> {
     const state = JSON.parse(row.state) as GameState;
     const moves = Array.isArray(state.usiMoveHistory) ? state.usiMoveHistory : [];
-    // 配備の時点で進んでいた対局は、1手ごとの列が途中からしか無い。手数と合わない記録は残さない
+    // デプロイの時点で進んでいた対局は、1手ごとの列が途中からしか無い。手数と合わない記録は残さない
     const complete = [row.ply_ms, row.ply_away, row.ply_away_ms].every(
       (list) => plyCount(list) === moves.length,
     );
@@ -648,8 +669,13 @@ export class MatchRoom extends DurableObject<Env> {
       this.ctx.storage.sql.exec("UPDATE match SET record_state = 1 WHERE id = 1");
       return;
     }
+    // ソフト指しの自動制限（fairplay.ts）。対局前に判定済み・候補だった人は1段目を計算しない
+    const meta = parseFpMeta(row.fp_meta);
+    const config = parseLineConfig(this.env.FAIRPLAY_CONFIG);
+    const undecided = (before: PlayerBefore | undefined) => (before?.fpState ?? FP_NONE) === FP_NONE;
+    let windows: SavedWindows;
     try {
-      await saveGameRecord(
+      windows = await saveGameRecord(
         this.env.RECORDS,
         {
           roomCode: row.room_code,
@@ -671,8 +697,15 @@ export class MatchRoom extends DurableObject<Env> {
           goteRatingDelta: row.gote_rating_delta,
           senteRank: row.sente_rank,
           goteRank: row.gote_rank,
+          senteFresh: meta?.sente.games === 0,
+          goteFresh: meta?.gote.games === 0,
         },
         nowMs,
+        {
+          windows: config
+            ? { recentGames: config.recentGames, sente: undecided(meta?.sente), gote: undecided(meta?.gote) }
+            : null,
+        },
       );
       this.ctx.storage.sql.exec("UPDATE match SET record_state = 1 WHERE id = 1");
     } catch (e) {
@@ -683,6 +716,45 @@ export class MatchRoom extends DurableObject<Env> {
         attempts >= RECORD_MAX_ATTEMPTS ? 1 : 0,
       );
       console.warn(`[GAME_RECORD] save failed (attempt ${attempts}): ${String(e)}`);
+      return;
+    }
+    if (config) await this.applyFairplay(config, row, meta, windows, nowMs);
+  }
+
+  /**
+   * 1段目の線に当たった人を「候補」にし、候補の人の終局を採点の Worker に知らせる（fairplay.ts）。
+   * 🔴 記録の保存の後に行い、失敗しても記録のやり直しや勝敗には響かせない（次の終局でまた判定する）
+   */
+  private async applyFairplay(
+    config: NonNullable<ReturnType<typeof parseLineConfig>>,
+    row: MatchRow,
+    meta: FpMeta | null,
+    windows: SavedWindows,
+    nowMs: number,
+  ): Promise<void> {
+    for (const side of ["sente", "gote"] as const) {
+      const uid = side === "sente" ? row.sente_uid : row.gote_uid;
+      if (!uid) continue;
+      let wake = meta?.[side].fpState === FP_CANDIDATE;
+      const w = windows[side];
+      const lines = w ? detectLines(config, w.cum, w.recent) : [];
+      if (lines.length > 0) {
+        try {
+          // 判定済みの人を候補に戻さない（対局前の状態が分からなかったときも、ここで弾く）
+          const result = await this.env.DB.prepare(
+            "UPDATE player_rating SET fp_state = ?1, fp_lines = ?2, fp_at = ?3 WHERE uid = ?4 AND fp_state = ?5",
+          )
+            .bind(FP_CANDIDATE, lines.join(","), nowMs, uid, FP_NONE)
+            .run();
+          if ((result.meta?.changes ?? 0) > 0) {
+            wake = true;
+            console.log(`[FAIRPLAY] candidate: ${lines.join(",")}`);
+          }
+        } catch (e) {
+          console.warn(`[FAIRPLAY] candidate update failed: ${String(e)}`);
+        }
+      }
+      if (wake) await wakeScorer(this.env.FAIRPLAY, uid, this.env.FAIRPLAY_CONFIG ?? "");
     }
   }
 
@@ -723,7 +795,7 @@ export class MatchRoom extends DurableObject<Env> {
            sente_rank = ?, gote_rank = ?,
            sente_rating = ?, gote_rating = ?,
            sente_rating_delta = ?, gote_rating_delta = ?,
-           sente_promoted = ?, gote_promoted = ?
+           sente_promoted = ?, gote_promoted = ?, fp_meta = ?
          WHERE id = 1`,
         applied.sente.bestRank,
         applied.gote.bestRank,
@@ -733,6 +805,7 @@ export class MatchRoom extends DurableObject<Env> {
         applied.gote.displayDelta,
         applied.sente.promotedTo,
         applied.gote.promotedTo,
+        JSON.stringify(applied.before),
       );
       return this.loadRow() ?? row;
     } catch {

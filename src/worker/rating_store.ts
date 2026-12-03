@@ -28,13 +28,25 @@ export type PlayerRating = {
   uid: string;
   rating: number;
   bestRank: number;
+  /** 勝ち＋負け＋引き分け（COM戦を含む）。0 なら新しい番号（fairplay.ts の早めの線） */
+  games: number;
+  /** ソフト指しの自動制限の状態（fairplay.ts の FP_*）と判定した時刻 */
+  fpState: number;
+  fpJudgedAt: number | null;
 };
 
-type Row = { uid: string; rating: number; best_rank: number };
+type Row = {
+  uid: string;
+  rating: number;
+  best_rank: number;
+  games: number;
+  fp_state: number;
+  fp_judged_at: number | null;
+};
 
 /** まだ1局も指していない人の初期値。行は作らない（読むだけで書き込まない） */
 function freshPlayer(uid: string): PlayerRating {
-  return { uid, rating: INTERNAL_START, bestRank: START_RANK };
+  return { uid, rating: INTERNAL_START, bestRank: START_RANK, games: 0, fpState: 0, fpJudgedAt: null };
 }
 
 export async function loadPlayers(
@@ -46,11 +58,21 @@ export async function loadPlayers(
   if (wanted.length === 0) return found;
   const placeholders = wanted.map((_, i) => `?${i + 1}`).join(", ");
   const { results } = await db
-    .prepare(`SELECT uid, rating, best_rank FROM player_rating WHERE uid IN (${placeholders})`)
+    .prepare(
+      `SELECT uid, rating, best_rank, wins + losses + draws AS games, fp_state, fp_judged_at
+         FROM player_rating WHERE uid IN (${placeholders})`,
+    )
     .bind(...wanted)
     .all<Row>();
   for (const row of results ?? []) {
-    found.set(row.uid, { uid: row.uid, rating: row.rating, bestRank: row.best_rank });
+    found.set(row.uid, {
+      uid: row.uid,
+      rating: row.rating,
+      bestRank: row.best_rank,
+      games: row.games,
+      fpState: row.fp_state,
+      fpJudgedAt: row.fp_judged_at,
+    });
   }
   return found;
 }
@@ -134,9 +156,13 @@ function withPrune(db: D1Database, statements: D1PreparedStatement[], nowMs: num
   return [...statements, pruneStatement(db, nowMs)];
 }
 
+/** 対局の前の値のうち、対局記録（ソフト指しの自動制限）が使うもの */
+export type PlayerBefore = { games: number; fpState: number };
+
 export type MatchRatingResult = {
   sente: RatingOutcome;
   gote: RatingOutcome;
+  before: { sente: PlayerBefore; gote: PlayerBefore };
 };
 
 /**
@@ -194,7 +220,14 @@ export async function applyMatchRating(
       nowMs,
     ),
   );
-  return { sente: senteOut, gote: goteOut };
+  return {
+    sente: senteOut,
+    gote: goteOut,
+    before: {
+      sente: { games: sente.games, fpState: sente.fpState },
+      gote: { games: gote.games, fpState: gote.fpState },
+    },
+  };
 }
 
 /**

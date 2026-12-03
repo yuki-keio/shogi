@@ -235,7 +235,7 @@ describe("終局すると対局記録が1行入る", () => {
   it("skips a game whose per-ply columns started mid-game (deployed during the game)", async () => {
     const { stub } = await setUpRoom("matchmaking");
     await stub.submitMove({ side: "sente", uid: UID_A, expectedRevision: 0, move: SENTE_76 });
-    // 配備前に始まった対局は、1手目のぶんの列が無い
+    // デプロイ前に始まった対局は、1手目のぶんの列が無い
     await runInDurableObject(stub, (_instance, state) => {
       state.storage.sql.exec("UPDATE match SET ply_ms = NULL, ply_away = NULL, ply_away_ms = NULL WHERE id = 1");
     });

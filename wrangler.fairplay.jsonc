@@ -1,0 +1,28 @@
+{
+  // ソフト指しの採点の Worker（src/fairplay/）。将棋Webの Worker（wrangler.jsonc）とは別にデプロイする。
+  // やねうら王が約86MBを使うので、対局部屋や Matchmaker と同じ実行環境（メモリ上限128MBを共有する）に置かない
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "web-shogi-fairplay",
+  "compatibility_date": "2026-05-23",
+  "main": "src/fairplay/index.ts",
+  "dev": { "port": 8801 },
+  // 外から呼ぶ入口は無い（将棋Webの MatchRoom が Durable Object を直接呼ぶ）
+  "workers_dev": false,
+  "preview_urls": false,
+  // スタックを縮めたやねうら王 WASM を .wrangler/fairplay-engine/ に作る（元の WASM が変わっていたら止まる）
+  "build": { "command": "node scripts/fairplay/patch-engine.mjs" },
+  // Emscripten の読み込み JS が Node のときだけ使う require("fs") / require("path") を空にする
+  "alias": { "fs": "./src/fairplay/empty.ts", "path": "./src/fairplay/empty.ts" },
+  // 1局（長い対局で約130手）を1回のアラームで読み切るため
+  "limits": { "cpu_ms": 300000 },
+  "durable_objects": {
+    "bindings": [{ "name": "SCORER", "class_name": "FairplayScorer" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["FairplayScorer"] }],
+  // マイグレーションは将棋Webのデプロイ（wrangler.jsonc の migrations_dir）で当てる
+  "d1_databases": [
+    { "binding": "DB", "database_name": "web-shogi", "database_id": "1155bdd1-90dc-450b-b758-6bdf400bdfb5" },
+    { "binding": "RECORDS", "database_name": "web-shogi-records", "database_id": "7115bc95-f03e-4cb7-926c-9a6ba5df873d" }
+  ],
+  "observability": { "enabled": true }
+}

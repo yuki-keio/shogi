@@ -23,6 +23,7 @@ import type { MatchmakerServerMessage } from "./protocol";
 import { BOT_TICKET_TTL_MS, displayRating, jstDateKey, RANKS, visibleRank } from "./rating";
 import { loadPlayer } from "./rating_store";
 import { normalizeDevice } from "./game_record";
+import { isRestricted, parseLineConfig } from "./fairplay";
 
 // Pairing is retried on every connect and on this tick (the rating window
 // widens as people wait, so a pair can form without a new arrival). A 1-second
@@ -101,10 +102,12 @@ export type Seeker = {
   avoid?: string | null;
   /** false = COMへの切り替えを切っている */
   bot?: boolean;
-  /** 自分のブロック用の符号（blockKey）。作れなかったときと配備前の attachment は無し */
+  /** 自分のブロック用の符号（blockKey）。作れなかったときとデプロイ前の attachment は無し */
   key?: string | null;
   /** この人がブロックした相手の符号 */
   blocked?: readonly string[];
+  /** ソフト指しで制限中（fairplay.ts）。誰とも組まない */
+  restricted?: boolean;
 };
 
 /**
@@ -119,14 +122,17 @@ export type Seeker = {
  * 時間帯の倍率は2人それぞれの並び始めた時刻で決め、大きい方を掛ける（それぞれの式に長く待っている方の
  * 秒数を入れて広い方を使うのと同じ）。
  * 実力値が分からない人は差 0 として扱う（誰とでも組める＝先着順に戻る）。
+ * ソフト指しで制限中の人（restricted）は誰とも組まない（COMへの切り替えはほかの人と同じ）。
  */
 export function choosePair(seekers: readonly Seeker[], now: number): [number, number] | null {
   for (let i = 0; i < seekers.length; i++) {
+    if (seekers[i].restricted) continue;
     const waited = now - seekers[i].queuedAt;
     const factor = quietHourFactor(seekers[i].queuedAt);
     let best = -1;
     let bestGap = Infinity;
     for (let j = i + 1; j < seekers.length; j++) {
+      if (seekers[j].restricted) continue;
       if (isRematchAvoided(seekers[i], seekers[j], now) || isBlockedPair(seekers[i], seekers[j])) continue;
       const gap = ratingGap(seekers[i].rating, seekers[j].rating);
       if (gap >= bestGap) continue;
@@ -205,8 +211,13 @@ export type OutcomeResult =
 
 export type Outcome = { day: string; band: string; hours: HourBand; waitFrom: number; result: OutcomeResult };
 
+/** ソフト指しで制限中の人の帯。実力値の代わりに outcomeOf へ渡す（spec §19） */
+export const RESTRICTED_BAND = "restricted";
+type BandSource = number | null | undefined | typeof RESTRICTED_BAND;
+
 /** 実力値の帯。rating-spec §9 の試算と同じ4区分（境目は RANKS の初段・三段・六段の下限） */
-export function ratingBand(rating: number | null | undefined): string {
+export function ratingBand(rating: BandSource): string {
+  if (rating === RESTRICTED_BAND) return RESTRICTED_BAND;
   if (typeof rating !== "number") return "unknown";
   if (rating >= 2750) return "dan6";
   if (rating >= 2300) return "dan3";
@@ -225,7 +236,7 @@ export function waitBucketFrom(waitedMs: number): number {
 /** 並んだ1回の結果を、件数の表の1行の鍵にする。日付と時間帯は並び始めた時刻（引き継いだ人は最初の時刻）で決める */
 export function outcomeOf(
   queuedAt: number,
-  rating: number | null | undefined,
+  rating: BandSource,
   endedAt: number,
   result: OutcomeResult,
 ): Outcome {
@@ -248,7 +259,7 @@ type QueueAttachment = {
   name: string | null;
   queuedAt: number; // epoch ms。3分以内の並び直しなら前の接続の値を引き継いでいる
   bot: boolean; // false = the client opted out of the COM fallback
-  /** COMに切り替わるまでの時間（ms）。切り替えない人は null。配備前の attachment には無い（bot なら60秒として扱う） */
+  /** COMに切り替わるまでの時間（ms）。切り替えない人は null。デプロイ前の attachment には無い（bot なら60秒として扱う） */
   botAfterMs?: number | null;
   /** 実力値（表示スケール）。組み合わせの判定にだけ使う。D1 が落ちていたら null */
   rating: number | null;
@@ -259,14 +270,16 @@ type QueueAttachment = {
    * COMまでの秒数を決めるのにだけ使い、相手にも MatchRoom にも渡さない。D1 が落ちていたら null
    */
   reachedRank?: number | null;
-  /** 直前に組んだ相手の uid（並んだ時点で1回引く）。配備前に並んだ古い attachment には無い */
+  /** 直前に組んだ相手の uid（並んだ時点で1回引く）。デプロイ前に並んだ古い attachment には無い */
   avoid?: string | null;
   /** 自分のブロック用の符号（並んだ時点で作る）。組んだ相手に opponentKey として渡す。作れなかったら null */
   key?: string | null;
-  /** この人がブロックした相手の符号（画面が並ぶたびに送る）。配備前の attachment には無い */
+  /** この人がブロックした相手の符号（画面が並ぶたびに送る）。デプロイ前の attachment には無い */
   blocked?: string[];
-  /** 端末の種類（対局記録用。game_record.ts）。Worker が決めて渡す。配備前の attachment には無い */
+  /** 端末の種類（対局記録用。game_record.ts）。Worker が決めて渡す。デプロイ前の attachment には無い */
   device?: string | null;
+  /** ソフト指しで制限中（並んだ時点で実力値と一緒に読む）。誰とも組まず、件数は restricted の帯で数える */
+  restricted?: boolean;
   matched: boolean; // claimed by a pairing already in flight
   matchedAt?: number;
   /**
@@ -278,7 +291,16 @@ type QueueAttachment = {
 
 type Waiting = { ws: WebSocket; att: QueueAttachment };
 
-type LostRow = { queued_at: number; lost_at: number; rating: number | null; kind: string };
+type LostRow = { queued_at: number; lost_at: number; rating: number | null; kind: string; restricted: number | null };
+
+/** 件数の帯を決める値。制限中の人は実力値によらず restricted の帯 */
+function bandSource(att: { rating: number | null; restricted?: boolean }): BandSource {
+  return att.restricted ? RESTRICTED_BAND : att.rating;
+}
+
+function lostBandSource(row: LostRow): BandSource {
+  return row.restricted ? RESTRICTED_BAND : row.rating;
+}
 
 const OUTCOME_UPSERT =
   "INSERT INTO queue_outcome (day, band, hours, wait_from, result, n) VALUES (?1, ?2, ?3, ?4, ?5, 1) " +
@@ -321,6 +343,12 @@ export class Matchmaker extends DurableObject<Env> {
         kind TEXT NOT NULL
       )
     `);
+    try {
+      // ソフト指しで制限中の人の件数を restricted の帯で数えるため（2026-12-03〜）
+      this.ctx.storage.sql.exec("ALTER TABLE lost_seeker ADD COLUMN restricted INTEGER");
+    } catch {
+      // 既にある
+    }
     this.schemaEnsured = true;
   }
 
@@ -372,7 +400,7 @@ export class Matchmaker extends DurableObject<Env> {
         inheritedAt = Math.min(inheritedAt ?? old.queuedAt, old.queuedAt);
         old.ended = true;
         ws.serializeAttachment(old);
-        outcomes.push(outcomeOf(old.queuedAt, old.rating, now, "requeued"));
+        outcomes.push(outcomeOf(old.queuedAt, bandSource(old), now, "requeued"));
       }
       this.closeQuietly(ws, 4000, "superseded");
     }
@@ -386,7 +414,7 @@ export class Matchmaker extends DurableObject<Env> {
     // 🔴 acceptWebSocket より前に await する。受け付けてから D1 を待つと、その間に
     //    別の接続や alarm の tryMatch がこのソケットを「実力値不明」のまま組んでしまう。
     //    ブロック用の符号も同じ理由で先に作る（後で作ると、その間に組まれた相手のブロックが効かない）。
-    const [{ rating, rank, reachedRank }, key] = await Promise.all([
+    const [{ rating, rank, reachedRank, restricted }, key] = await Promise.all([
       this.loadSeeker(uid, hideRank),
       blockKey(uid, this.env.TOKEN_SECRET).catch(() => null),
     ]);
@@ -411,6 +439,7 @@ export class Matchmaker extends DurableObject<Env> {
       key,
       blocked,
       device,
+      restricted,
       matched: false,
     };
     server.serializeAttachment(att);
@@ -437,12 +466,13 @@ export class Matchmaker extends DurableObject<Env> {
    * 段級位を出さない設定の人は、ここで相手に見せる段級位を null にする。この1か所で
    * 「相手の matched に渡さない」と「MatchRoom に預けない」の両方が済む。
    * 到達した段級位（reachedRank）は隠していても本当の値を返す（COMまでの秒数にだけ使う）。
+   * ソフト指しで制限中か（restricted）も同じ1回の読み取りで決める（spec §19。設定が無ければ制限しない）。
    * 🔴 実力値そのものは D1 側で普通に動く（終局時に MatchRoom が改めて引く）
    */
   private async loadSeeker(
     uid: string,
     hideRank: boolean,
-  ): Promise<{ rating: number | null; rank: number | null; reachedRank: number | null }> {
+  ): Promise<{ rating: number | null; rank: number | null; reachedRank: number | null; restricted: boolean }> {
     try {
       const player = await loadPlayer(this.env.DB, uid);
       const reachedRank = visibleRank(player.rating, player.bestRank);
@@ -450,9 +480,10 @@ export class Matchmaker extends DurableObject<Env> {
         rating: displayRating(player.rating),
         rank: hideRank ? null : reachedRank,
         reachedRank,
+        restricted: isRestricted(parseLineConfig(this.env.FAIRPLAY_CONFIG), player.fpState, player.fpJudgedAt),
       };
     } catch {
-      return { rating: null, rank: null, reachedRank: null };
+      return { rating: null, rank: null, reachedRank: null, restricted: false };
     }
   }
 
@@ -467,15 +498,16 @@ export class Matchmaker extends DurableObject<Env> {
       this.takeLostSeeker(att.uid, now, outcomes);
       this.recordOutcomes(outcomes);
       this.ctx.storage.sql.exec(
-        "INSERT OR REPLACE INTO lost_seeker (uid, queued_at, lost_at, rating, kind) VALUES (?, ?, ?, ?, ?)",
+        "INSERT OR REPLACE INTO lost_seeker (uid, queued_at, lost_at, rating, kind, restricted) VALUES (?, ?, ?, ?, ?, ?)",
         att.uid,
         att.queuedAt,
         now,
         att.rating,
         kind,
+        att.restricted ? 1 : 0,
       );
     } catch {
-      this.recordOutcomes([outcomeOf(att.queuedAt, att.rating, now, kind)]);
+      this.recordOutcomes([outcomeOf(att.queuedAt, bandSource(att), now, kind)]);
     }
   }
 
@@ -487,13 +519,13 @@ export class Matchmaker extends DurableObject<Env> {
     try {
       this.ensureSchema();
       const rows = this.ctx.storage.sql
-        .exec<LostRow>("SELECT queued_at, lost_at, rating, kind FROM lost_seeker WHERE uid = ?", uid)
+        .exec<LostRow>("SELECT queued_at, lost_at, rating, kind, restricted FROM lost_seeker WHERE uid = ?", uid)
         .toArray();
       if (rows.length === 0) return null;
       this.ctx.storage.sql.exec("DELETE FROM lost_seeker WHERE uid = ?", uid);
       const row = rows[0];
       const fresh = row.lost_at >= now - LOST_SEEKER_TTL_MS;
-      outcomes.push(outcomeOf(row.queued_at, row.rating, row.lost_at, fresh ? "requeued" : lostKind(row.kind)));
+      outcomes.push(outcomeOf(row.queued_at, lostBandSource(row), row.lost_at, fresh ? "requeued" : lostKind(row.kind)));
       return fresh ? row.queued_at : null;
     } catch {
       return null; // 読めなければ引き継がないだけ
@@ -506,11 +538,11 @@ export class Matchmaker extends DurableObject<Env> {
       this.ensureSchema();
       const cutoff = now - LOST_SEEKER_TTL_MS;
       const rows = this.ctx.storage.sql
-        .exec<LostRow>("SELECT queued_at, lost_at, rating, kind FROM lost_seeker WHERE lost_at < ?", cutoff)
+        .exec<LostRow>("SELECT queued_at, lost_at, rating, kind, restricted FROM lost_seeker WHERE lost_at < ?", cutoff)
         .toArray();
       if (rows.length === 0) return;
       this.ctx.storage.sql.exec("DELETE FROM lost_seeker WHERE lost_at < ?", cutoff);
-      for (const row of rows) outcomes.push(outcomeOf(row.queued_at, row.rating, row.lost_at, lostKind(row.kind)));
+      for (const row of rows) outcomes.push(outcomeOf(row.queued_at, lostBandSource(row), row.lost_at, lostKind(row.kind)));
     } catch {
       // 次の機会に数える
     }
@@ -640,7 +672,7 @@ export class Matchmaker extends DurableObject<Env> {
   private async pairUp(a: Waiting, b: Waiting): Promise<void> {
     try {
       // 段級位は並んだ時点で引いてある（loadSeeker）。対局結果の段位カードが使うので
-      // MatchRoom に預ける（再接続しても残る）。`?? null` は配備前に並んだ古い attachment 用
+      // MatchRoom に預ける（再接続しても残る）。`?? null` はデプロイ前に並んだ古い attachment 用
       const rankA = a.att.rank ?? null;
       const rankB = b.att.rank ?? null;
 
@@ -731,8 +763,8 @@ export class Matchmaker extends DurableObject<Env> {
       const pairedAt = Date.now();
       this.rememberOpponents(a.att.uid, b.att.uid, pairedAt);
       this.recordOutcomes([
-        outcomeOf(a.att.queuedAt, a.att.rating, pairedAt, "matched"),
-        outcomeOf(b.att.queuedAt, b.att.rating, pairedAt, "matched"),
+        outcomeOf(a.att.queuedAt, bandSource(a.att), pairedAt, "matched"),
+        outcomeOf(b.att.queuedAt, bandSource(b.att), pairedAt, "matched"),
       ]);
     } catch (e) {
       // 理由はログにだけ残す（やり直しの10秒の閾値を見直す材料）
@@ -747,8 +779,8 @@ export class Matchmaker extends DurableObject<Env> {
       this.deliverAndClose(b.ws, msg, 1011);
       const failedAt = Date.now();
       this.recordOutcomes([
-        outcomeOf(a.att.queuedAt, a.att.rating, failedAt, "error"),
-        outcomeOf(b.att.queuedAt, b.att.rating, failedAt, "error"),
+        outcomeOf(a.att.queuedAt, bandSource(a.att), failedAt, "error"),
+        outcomeOf(b.att.queuedAt, bandSource(b.att), failedAt, "error"),
       ]);
     }
   }
@@ -787,7 +819,7 @@ export class Matchmaker extends DurableObject<Env> {
         // CLOSING のまま一覧に残るので、開いているものだけを見る（見ないと、組めた1回を「失敗」としても数えてしまう）
         if (ws.readyState === 1 && now - (att.matchedAt ?? att.queuedAt) > MATCHED_STALE_MS) {
           this.endEntry(ws, att);
-          outcomes.push(outcomeOf(att.queuedAt, att.rating, now, "error"));
+          outcomes.push(outcomeOf(att.queuedAt, bandSource(att), now, "error"));
           this.deliverAndClose(
             ws,
             {
@@ -800,19 +832,19 @@ export class Matchmaker extends DurableObject<Env> {
         continue;
       }
       const waited = now - att.queuedAt;
-      // 配備前の attachment には botAfterMs が無い。そのときは従来どおり bot なら60秒
+      // デプロイ前の attachment には botAfterMs が無い。そのときは従来どおり bot なら60秒
       const botAfter = att.botAfterMs !== undefined ? att.botAfterMs : att.bot ? BOT_FALLBACK_MS : null;
       if (botAfter !== null && waited >= botAfter) {
         // 🔴 券を作る await の前に終わった印を付ける（その間に別の接続の tryMatch がこの人を組まないように）
         this.endEntry(ws, att);
-        outcomes.push(outcomeOf(att.queuedAt, att.rating, now, "bot"));
+        outcomes.push(outcomeOf(att.queuedAt, bandSource(att), now, "bot"));
         this.deliverAndClose(ws, {
           type: "bot",
           ticket: await this.issueBotTicket(att.uid, now),
         });
       } else if (botAfter === null && waited >= NO_BOT_TIMEOUT_MS) {
         this.endEntry(ws, att);
-        outcomes.push(outcomeOf(att.queuedAt, att.rating, now, "timeout"));
+        outcomes.push(outcomeOf(att.queuedAt, bandSource(att), now, "timeout"));
         this.deliverAndClose(ws, {
           type: "error",
           error: { code: "queue_timeout", message: "No opponent appeared; try again later" },
@@ -921,7 +953,7 @@ export class Matchmaker extends DurableObject<Env> {
     const now = Date.now();
     if (code === CANCEL_CLOSE_CODE) {
       // ✕で取り消した。待った時間は覚えない
-      this.recordOutcomes([outcomeOf(att.queuedAt, att.rating, now, "cancel")]);
+      this.recordOutcomes([outcomeOf(att.queuedAt, bandSource(att), now, "cancel")]);
     } else {
       // 🟡 1001（ページを閉じた）を送らずに切れるブラウザもあるので、closed と dropped の区別は確実ではない
       this.rememberLostSeeker(att, code === 1001 ? "closed" : "dropped", now);

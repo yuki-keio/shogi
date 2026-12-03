@@ -1,0 +1,17 @@
+{
+  "minGames": 3,
+  "recentGames": 5,
+  "away": { "minMoves": 20, "awayRate": 0.7, "awayTimeRate": 0.5, "winRate": 0.7 },
+  "noaway": { "minMoves": 20, "winRate": 0.9, "awayRateBelow": 0.5, "spreadMax": 0.4 },
+  "partial": { "awayRateMin": 0.2, "awayRateBelow": 0.5, "winRate": 0.7 },
+  "early": { "games": 2, "minMoves": 10, "awayRate": 0.95, "awayTimeRate": 0.5, "wins": 2, "spreadMax": 0.3 },
+  "judge": {
+    "early": { "moves": 10, "avg": 20 },
+    "away": { "moves": 20, "avg": 15 },
+    "noaway": { "moves": 30, "avg": 10 },
+    "top": { "rating": 2500, "moves": 40, "avg": 8 },
+    "near": { "loss": 20, "share": 0.9 },
+    "partial": { "awayMoves": 10, "awayAvg": 20, "otherMoves": 5, "gap": 50, "boot": 0.9, "maxGames": 3 }
+  },
+  "releaseBefore": 0
+}

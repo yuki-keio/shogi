@@ -42,7 +42,7 @@ import {
   fromSfen,
 } from "./position.ts";
 import { solutionKey } from "./quality.ts";
-import { handLabel, lineLabels, pieceLabel } from "./render.ts";
+import { lineLabels, pieceLabel } from "./render.ts";
 import { markWaitProblems } from "./wait_check.ts";
 
 type RenderCell = {
@@ -69,9 +69,7 @@ type DailyProblem = {
     cells: RenderCell[];
     hands: {
       attacker: Array<{ type: string; label: string; count: number }>;
-      attackerText: string;
       defender: Array<{ type: string; label: string; count: number }>;
-      defenderText: string;
     };
   };
   /**
@@ -115,9 +113,7 @@ function buildRender(problem: PoolProblem): DailyProblem["render"] {
     cells,
     hands: {
       attacker: handOf(ATTACKER),
-      attackerText: handLabel(pos, ATTACKER),
       defender: handOf(DEFENDER),
-      defenderText: handLabel(pos, DEFENDER),
     },
   };
 }

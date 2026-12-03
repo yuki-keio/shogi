@@ -5,6 +5,9 @@
 // 記録するのは、棋譜・1手ごとの考えた時間・指した側が手番中に別の画面へ切り替えた回数と時間・
 // 端末の種類・対局前後の実力値だけ。IPアドレスと表示名は残さない。
 // 🔴 uid は記録の控えを戻す鍵と再接続の合鍵を兼ねるので、ここから外へ出さないこと。
+// 同じ batch で、ソフト指しの自動制限に使う1局×1人の値（fairplay_game。fairplay.ts）も足す。
+
+import { gameMetrics, type WindowSums } from "./fairplay";
 
 export type DeviceKind = "pc" | "mobile" | "tablet";
 
@@ -89,7 +92,26 @@ export type GameRecord = {
   goteRatingDelta: number | null;
   senteRank: number | null;
   goteRank: number | null;
+  /** 新しい番号の最初の局か（対局前の勝ち＋負け＋引き分けが0）。分からなければ false */
+  senteFresh?: boolean;
+  goteFresh?: boolean;
 };
+
+/** 判定に使う範囲の合計。cum は保存期間の全局、recent は直近の局 */
+export type PlayerWindows = { cum: WindowSums; recent: WindowSums };
+
+export type SavedWindows = { sente: PlayerWindows | null; gote: PlayerWindows | null };
+
+/** 勝ち2・引き分け1・負け0（side から見た結果） */
+function score2(winner: string | null, side: "sente" | "gote"): number {
+  if (winner === "draw") return 1;
+  return winner === side ? 2 : 0;
+}
+
+const WINDOW_SUMS =
+  "COUNT(*) AS k, COALESCE(SUM(score2), 0) AS s2, COALESCE(SUM(moves), 0) AS n, " +
+  "COALESCE(SUM(away_moves), 0) AS a, COALESCE(SUM(think_ms), 0) AS tm, COALESCE(SUM(away_ms), 0) AS am, " +
+  "COALESCE(SUM(ln_sum), 0) AS sl, COALESCE(SUM(ln_sq), 0) AS sl2, COALESCE(SUM(fresh), 0) AS fresh";
 
 function before(after: number | null, delta: number | null): number | null {
   return typeof after === "number" && typeof delta === "number" ? after - delta : null;
@@ -104,10 +126,17 @@ export async function saveGameRecord(
   db: D1Database,
   record: GameRecord,
   nowMs: number,
-  // テスト用の差し替え口（掃除を必ず走らせる・上限を小さくする）
-  opts: { random?: () => number; keepMs?: number; maxRows?: number } = {},
-): Promise<void> {
-  const { random = Math.random, keepMs = RECORD_KEEP_MS, maxRows = RECORD_MAX_ROWS } = opts;
+  // windows: 1段目の判定に使う範囲を、保存と同じ batch で読む（読む側だけ true）。recentGames は直近の局数。
+  // random・keepMs・maxRows はテスト用の差し替え口（掃除を必ず走らせる・上限を小さくする）
+  opts: {
+    windows?: { recentGames: number; sente: boolean; gote: boolean } | null;
+    random?: () => number;
+    keepMs?: number;
+    maxRows?: number;
+  } = {},
+): Promise<SavedWindows> {
+  const { windows = null, random = Math.random, keepMs = RECORD_KEEP_MS, maxRows = RECORD_MAX_ROWS } = opts;
+  const cutoff = nowMs - keepMs;
   const statements = [
     db
       .prepare(
@@ -140,9 +169,38 @@ export async function saveGameRecord(
         record.goteRank,
       ),
   ];
-  statements.push(
-    db.prepare("DELETE FROM online_game_record WHERE ended_at < ?1").bind(nowMs - keepMs),
-  );
+  // 1局×1人の値。主キー（uid, room_code）で、保存のやり直しでも二重に足さない
+  for (const [side, uid, fresh] of [
+    [0, record.senteUid, record.senteFresh],
+    [1, record.goteUid, record.goteFresh],
+  ] as const) {
+    const m = gameMetrics(record.plyMs, record.plyAway, record.plyAwayMs, side);
+    statements.push(
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO fairplay_game (
+             uid, room_code, ended_at, side, score2, moves, away_moves, think_ms, away_ms, ln_sum, ln_sq, fresh
+           ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`,
+        )
+        .bind(
+          uid,
+          record.roomCode,
+          record.endedAt,
+          side,
+          score2(record.winner, side === 0 ? "sente" : "gote"),
+          m.moves,
+          m.awayMoves,
+          m.thinkMs,
+          m.awayMs,
+          m.lnSum,
+          m.lnSq,
+          fresh ? 1 : 0,
+        ),
+    );
+  }
+  statements.push(db.prepare("DELETE FROM online_game_record WHERE ended_at < ?1").bind(cutoff));
+  // 累計に保存期間より古い対局を含めないよう、記録と同じ期間で消す
+  statements.push(db.prepare("DELETE FROM fairplay_game WHERE ended_at < ?1").bind(cutoff));
   if (random() < CAP_PRUNE_PROBABILITY) {
     // id は増える一方なので、最新の id から数えて上限より古い行を消せば「新しい順に上限まで」になる
     statements.push(
@@ -153,5 +211,30 @@ export async function saveGameRecord(
         .bind(maxRows),
     );
   }
-  await db.batch(statements);
+  // 範囲の合計は、この局を足したあとに読む（直近の局にこの局が入る）
+  const reads: ["sente" | "gote", string][] = [];
+  if (windows?.sente) reads.push(["sente", record.senteUid]);
+  if (windows?.gote) reads.push(["gote", record.goteUid]);
+  const firstRead = statements.length;
+  for (const [, uid] of reads) {
+    statements.push(
+      db.prepare(`SELECT ${WINDOW_SUMS} FROM fairplay_game WHERE uid = ?1 AND ended_at >= ?2`).bind(uid, cutoff),
+      db
+        .prepare(
+          `SELECT ${WINDOW_SUMS} FROM (
+             SELECT * FROM fairplay_game WHERE uid = ?1 AND ended_at >= ?2
+             ORDER BY ended_at DESC, room_code DESC LIMIT ?3
+           )`,
+        )
+        .bind(uid, cutoff, windows!.recentGames),
+    );
+  }
+  const results = await db.batch(statements);
+  const saved: SavedWindows = { sente: null, gote: null };
+  reads.forEach(([side], i) => {
+    const cum = results[firstRead + i * 2]?.results?.[0] as WindowSums | undefined;
+    const recent = results[firstRead + i * 2 + 1]?.results?.[0] as WindowSums | undefined;
+    if (cum && recent) saved[side] = { cum, recent };
+  });
+  return saved;
 }

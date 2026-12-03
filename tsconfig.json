@@ -19,5 +19,5 @@
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true
   },
-  "include": ["src/worker/**/*.ts", "test/**/*.ts"]
+  "include": ["src/worker/**/*.ts", "src/fairplay/**/*.ts", "test/**/*.ts"]
 }

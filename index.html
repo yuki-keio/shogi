@@ -650,6 +650,21 @@
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
         </button>
+        <!-- 待ち時間のヒント。並ぶたびに online-match.js が1つ選んで入れる -->
+        <p class="seek-hint">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            role="img"
+            aria-label="ヒント"
+          >
+            <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z" /></svg
+          ><span class="seek-hint-text" id="seek-hint-text"></span>
+        </p>
       </div>
       <!--@@ONLINE_UI_END@@-->
       <div id="board-area">

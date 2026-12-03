@@ -11,7 +11,7 @@
     {
       "name": "wrangler-dev",
       "runtimeExecutable": "sh",
-      "runtimeArgs": ["-c", "DIST_DIR=dev/claude-dist ./build.sh && exec \"$HOME/.claude/scripts/preview-wrangler.sh\" 8795 dev/claude-state --assets dev/claude-dist"],
+      "runtimeArgs": ["-c", "DIST_DIR=dev/claude-dist ./build.sh && exec \"$HOME/.claude/scripts/preview-wrangler.sh\" 8795 dev/claude-state -c wrangler.jsonc -c wrangler.fairplay.jsonc --assets dev/claude-dist"],
       "port": 8795,
       "autoPort": true
     }

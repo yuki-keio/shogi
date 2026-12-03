@@ -21,6 +21,12 @@
       {
         "name": "MATCHMAKER",
         "class_name": "Matchmaker"
+      },
+      {
+        // ソフト指しの採点の Worker（wrangler.fairplay.jsonc）。候補の人の終局を MatchRoom が知らせる
+        "name": "FAIRPLAY",
+        "class_name": "FairplayScorer",
+        "script_name": "web-shogi-fairplay"
       }
     ]
   },

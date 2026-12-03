@@ -4728,6 +4728,27 @@ body.online-seeking #controls { display: none; }
 .seek-cancel:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(154, 59, 0, .35); }
 .seek-cancel svg { width: 15px; height: 15px; }
 
+/* 待ち時間のヒント。区切り線をカードの端から端まで引き、その下に電球と本文を並べる。
+   電球は上の段のアイコン円（枠線込みで42px）と左右の中心をそろえ、本文はそのすぐ右から始める
+   （本文は見出しの位置にそろえない。電球と本文の間が空きすぎるため）。本文は右端まで使って折り返す。
+   本文が2行のときも電球は上下中央。カードの下の余白を打ち消して帯の上下を同じ余白にし、
+   上の段もアイコン円の上下が同じ余白になるようにしてある。
+   どのヒントも幅320pxで2行に収める（文は online-match.js） */
+.seek-hint {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 -14px -12px;
+    padding: 9px 14px;
+    border-top: 1px solid rgba(92, 61, 46, .14);
+    font-family: system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #6b5a4c;
+}
+.seek-hint svg { flex: none; width: 18px; height: 18px; margin-left: 12px; color: #9a3b00; }
+
 /* 成立した瞬間。1.5秒だけ出して対局へ移る */
 .seek-card.is-found { grid-template-columns: 40px minmax(0, 1fr); }
 .seek-card.is-found .seek-icon { border-color: #4a7c59; background: #4a7c59; color: #fff; }
@@ -4768,6 +4789,7 @@ body.online-seeking #controls { display: none; }
 @media screen and (max-width: 600px) {
     .seek-card { padding: 11px 12px; gap: 10px; }
     .seek-title { font-size: 14.5px; }
+    .seek-hint { margin: 1px -12px -11px; padding: 9px 12px; }
 }
 
 /* だれかと対戦の解放条件ダイアログ（online-match.js が生成） */

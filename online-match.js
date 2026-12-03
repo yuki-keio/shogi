@@ -91,6 +91,7 @@
         els.seekCancel = $('seek-cancel');
         els.seekIconSearch = $('seek-icon-search');
         els.seekIconCheck = $('seek-icon-check');
+        els.seekHintText = $('seek-hint-text');
         els.rankCard = $('mm-rank-card');
         els.rankBadge = $('mm-rank-badge');
         els.rankName = $('mm-rank-name');
@@ -741,6 +742,8 @@
         renderSeekNote();
         if (els.seekTimer) els.seekTimer.style.display = '';
         if (els.seekCancel) els.seekCancel.style.display = '';
+        // カードを出す前に入れる（出してから入れるとカードの高さが変わる）
+        if (els.seekHintText) els.seekHintText.textContent = nextSeekHint();
         els.seek.hidden = false;
         // 盤の見出しの場所を先に取る。問題が届いてから出すと、そのぶん盤が下へずれる
         if (els.waitTsumeBar && !tsc.current) {
@@ -748,6 +751,25 @@
             els.waitTsumeBar.classList.add('is-pending');
             els.waitTsumeBar.hidden = false;
         }
+    }
+
+    // 待ち時間のヒント。並ぶたびに端末の回数を進め、3回に1回（初回を含む）はソフト指しのヒント、
+    // それ以外はほかのヒントを順に出す。🔴 どの文も幅320pxで2行に収め、読点を多用しない
+    const SEEK_HINT_KEY = 'shogi_seek_hint';
+    const FAIRPLAY_HINT = 'チートには厳正に対処します';
+    const SEEK_HINTS = [
+        '相手は実力値の近い人から優先して選ばれます',
+        'AI対戦の設定ではAIの戦法を指定できます',
+        '将棋の駒落ちでは、駒を減らす側が上手（うわて）と呼ばれます',
+        '待ち時間に解いた問題も詰将棋の記録に残ります',
+        '対局中は相手の名前の横の「︙」からブロックできます',
+    ];
+
+    function nextSeekHint() {
+        const count = Math.max(0, parseInt(lsGet(SEEK_HINT_KEY) || '0', 10) || 0);
+        try { localStorage.setItem(SEEK_HINT_KEY, String(count + 1)); } catch (_) { /* ignore */ }
+        if (count % 3 === 0) return FAIRPLAY_HINT;
+        return SEEK_HINTS[(count - Math.floor(count / 3) - 1) % SEEK_HINTS.length];
     }
 
     function showFoundUi(opponentName, opponentRating) {

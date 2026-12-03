@@ -12,6 +12,8 @@ declare module "cloudflare:test" {
     DB: D1Database;
     RECORDS: D1Database;
     BACKUP: D1Database;
+    // 採点の Worker の代わり（vitest.config.ts の workers）
+    FAIRPLAY: DurableObjectNamespace;
     TEST_MIGRATIONS: D1Migration[];
     TEST_RECORDS_MIGRATIONS: D1Migration[];
     TEST_BACKUP_MIGRATIONS: D1Migration[];
