@@ -987,11 +987,6 @@ describe("だれかと対戦の入室の締め切り", () => {
     });
   }
 
-  // アラームを残すと後のテストの最中に動き、テストの分離が壊れてファイルごと止まることがある
-  async function clearAlarm(stub: DurableObjectStub<MatchRoom>) {
-    await runInDurableObject(stub, (_instance, state) => state.storage.deleteAlarm());
-  }
-
   it("組まれてから20秒で、部屋に入らなかった席を切断負けにする", async () => {
     const { code, stub, senteToken } = await setUpMatchedRoom();
     await getState(code, senteToken); // 先手だけ部屋に入る
@@ -1004,7 +999,6 @@ describe("だれかと対戦の入室の締め切り", () => {
     expect(after.json.match!.winner).toBe("sente");
     expect(after.json.match!.result_reason).toBe("disconnect");
     expect(after.json.match!.disconnect_side).toBe("gote");
-    await clearAlarm(stub);
   });
 
   it("手番の席が入らなくても、時間切れより先に20秒で締め切る", async () => {
@@ -1017,7 +1011,6 @@ describe("だれかと対戦の入室の締め切り", () => {
     const after = await getState(code, goteToken);
     expect(after.json.match!.winner).toBe("gote");
     expect(after.json.match!.result_reason).toBe("disconnect");
-    await clearAlarm(stub);
   });
 
   it("20秒の前は終わらせず、締め切りの時刻にアラームを設定して相手に残り時間を知らせる", async () => {
@@ -1034,7 +1027,6 @@ describe("だれかと対戦の入室の締め切り", () => {
     expect(Date.parse(after.json.disconnect!.deadline!)).toBe(startedAt + ENTRY_GRACE_MS);
     const alarmAt = await runInDurableObject(stub, (_instance, state) => state.storage.getAlarm());
     expect(alarmAt).toBe(startedAt + ENTRY_GRACE_MS);
-    await clearAlarm(stub);
   });
 
   it("2人とも入らなければ20秒で引き分けにする", async () => {
@@ -1046,7 +1038,6 @@ describe("だれかと対戦の入室の締め切り", () => {
     const after = await getState(code, senteToken);
     expect(after.json.match!.winner).toBe("draw");
     expect(after.json.match!.result_reason).toBe("disconnect");
-    await clearAlarm(stub);
   });
 
   it("問い合わせで入った席は、20秒を過ぎても切断の猶予のまま", async () => {
@@ -1059,7 +1050,6 @@ describe("だれかと対戦の入室の締め切り", () => {
 
     const after = await getState(code, senteToken);
     expect(after.json.match!.game_over).toBe(false);
-    await clearAlarm(stub);
   });
 
   it("接続で入った席は、切れた後も切断の猶予のまま", async () => {
@@ -1080,7 +1070,6 @@ describe("だれかと対戦の入室の締め切り", () => {
 
     const after = await getState(code, senteToken);
     expect(after.json.match!.game_over).toBe(false);
-    await clearAlarm(stub);
   });
 
   it("友達対戦は対象にしない", async () => {
@@ -1094,7 +1083,6 @@ describe("だれかと対戦の入室の締め切り", () => {
 
     const after = await getState(code, created.token!);
     expect(after.json.match!.game_over).toBe(false);
-    await clearAlarm(stub);
   });
 });
 

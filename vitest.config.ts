@@ -17,8 +17,12 @@ export default defineWorkersConfig(async () => {
     test: {
       // gunjin/ has its own test setup; only the worker tests run here.
       include: ["test/**/*.spec.ts"],
-      // Applies the D1 migrations to the per-test local database.
-      setupFiles: ["./test/apply-migrations.ts"],
+      // Applies the D1 migrations to the per-test local database, and clears alarms after each test.
+      setupFiles: ["./test/apply-migrations.ts", "./test/clear-alarms.ts"],
+      // 時間切れになってもテストの中身は止まらず、保存領域の巻き戻しとぶつかって
+      // 「Failed to pop isolated storage stack frame」でファイルごと止まる。
+      // 何十回も続けて呼ぶテストは、マシンが混んでいると既定の5秒を超えるので余裕を取る
+      testTimeout: 20_000,
       poolOptions: {
         workers: {
           wrangler: { configPath: "./wrangler.jsonc" },
