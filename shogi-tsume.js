@@ -1406,7 +1406,7 @@ function previousDate(date) {
  * いま生きている連続日数。途切れていれば 0。
  *
  * 記録は解いた日にしか書き換わらないので、読むときに期限を見ないと、
- * 1週間ぶりに来た人にも「🔥5日連続」と出してしまう。
+ * 1週間ぶりに来た人にも「5日連続」と出してしまう。
  * 昨日まで続いていれば、今日まだ解いていなくても生きている（今日解けば伸びる）。
  */
 function tsumeLiveStreak(progress = readTsumeProgress()) {
@@ -1588,7 +1588,7 @@ function restoreTsumeStatusFromProgress() {
 function tsumeStreakText() {
     if (tsumeDate && !isTsumeDateToday()) return '';
     const streak = tsumeLiveStreak();
-    return streak > 0 ? `🔥 ${streak}日連続` : '';
+    return streak > 0 ? `${streak}日連続` : '';
 }
 
 function renderTsumeUi() {

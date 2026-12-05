@@ -317,7 +317,7 @@
             els.nameSave.removeAttribute('aria-label');
             renderPlayerName();
             closeNameEditor();
-            showNameNotice('🎉表示名を変更しました');
+            showNameNotice('表示名を変更しました');
         };
         if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
             finish();

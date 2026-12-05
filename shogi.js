@@ -9764,7 +9764,7 @@ function showLevelUnlockPopup(level) {
     popup.id = 'level-unlock-popup';
     popup.innerHTML = `
         <div class="unlock-popup-content">
-            <div class="unlock-icon">🔓</div>
+            <div class="unlock-icon"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="#ffc94a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="11" width="15" height="10" rx="2.2"/><path d="M8 11V7.5a4 4 0 0 1 7.6-1.8"/><circle cx="12" cy="16" r="1.4" fill="#ffc94a" stroke="none"/></svg></div>
             <div class="unlock-title">新たなレベル解放！</div>
             <div class="unlock-level-name">${levelName}</div>
             <div class="unlock-message">さらなる高みへ！</div>
