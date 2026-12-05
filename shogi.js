@@ -2600,6 +2600,8 @@ function trackOnlineMatchFound(match) {
 
     gameStartTracked = true;
     gameStartedAt = Date.now();
+    gameEndTracked = false;
+    gameWinCounted = false;
     track('match_found', {
         match_type: kind,
         opponent,
@@ -3659,6 +3661,10 @@ let gameStartFrom = 'new';
 let gameStartedFrom = 'new';
 let gameStartTracked = false;
 let gameStartedAt = 0;
+// 終局の計測（game_end）とAI対戦の勝利数を、1局につき1回だけ数えるための印。
+// ＜で戻って指し直し、もう一度終局しても数え直さない
+let gameEndTracked = false;
+let gameWinCounted = false;
 
 // 戦績の保存は終局時だけ。対局中は小さな識別情報を既存の保存局面に添える。
 const recordsBootAt = Date.now();
@@ -4008,6 +4014,8 @@ function initializeBoard(demoTrigger = 'idle') {
     gameStartFrom = 'new';
     gameStartTracked = false;
     gameStartedAt = 0;
+    gameEndTracked = false;
+    gameWinCounted = false;
     // AI対戦の駒落ちは、選んだ減らす側から手番を決め直す（棋譜から指し継いだときの手番を次の対局へ持ち越さない）
     const aiPref = localMatchPrefs.ai;
     if (gameMode === 'ai' && !isViewingSharedKifu && aiPref.handicap !== 'none') {
@@ -7135,22 +7143,23 @@ function watchDialogBands(dialog) {
 }
 
 /**
- * 設定・フィードバックなどのモーダル用。帯のぶんだけ外側の余白を広げ、カードもその内側に収める
- * （style.css の .settings-modal-card）。測らないと、スマホでは見出しと✕が上の広告の下に潜って閉じられない。
- * 開くときに watchModalBands、閉じるときに stopModalBands を必ず対で呼ぶ。
+ * 設定・フィードバックなどのモーダルを開く・閉じる。表示の切り替えと広告の帯の見張りを必ず一緒に行う。
+ * 帯のぶんだけ外側の余白を広げ、カードもその内側に収める（style.css の .settings-modal-card）。
+ * 測らないと、スマホでは見出しと✕が上の広告の下に潜って閉じられない。
+ *
+ * @param {HTMLElement} modal
+ * @param {boolean} open
+ * @param {string} [display] style.display で出し入れするモーダルは開くときの値（'flex' など）。
+ *   省くと hidden 属性で出し入れする
  */
 const modalBandStops = new Map();
 
-function watchModalBands(modal) {
-    stopModalBands(modal);
-    modalBandStops.set(modal, watchBandSync(() => setScreenBandVars(modal)));
-}
-
-function stopModalBands(modal) {
-    const stop = modalBandStops.get(modal);
-    if (!stop) return;
-    stop();
+function setModalOpen(modal, open, display) {
+    if (display) modal.style.display = open ? display : 'none';
+    else modal.hidden = !open;
+    modalBandStops.get(modal)?.();
     modalBandStops.delete(modal);
+    if (open) modalBandStops.set(modal, watchBandSync(() => setScreenBandVars(modal)));
 }
 
 /** 見出しと「次のゲームへ」を貼り付ける形にするとき、あいだに最低限残したい高さ */
@@ -7203,8 +7212,7 @@ let boardNoticeBandStop = null;
 /** 置き場所を決める。スマホは画面の上にアンカー広告が出るので、その下へずらす（placeResetUndo と同じ） */
 function placeBoardNotice() {
     if (!boardNoticeElement || boardNoticeElement.hidden) return;
-    const top = screenBandHeight(boardNoticeElement, 'top') + SCREEN_EDGE_GAP;
-    boardNoticeElement.style.setProperty('--board-notice-top', `${Math.round(top)}px`);
+    boardNoticeElement.style.setProperty('--top-band', `${Math.round(screenBandHeight(boardNoticeElement, 'top'))}px`);
 }
 
 /**
@@ -7342,8 +7350,6 @@ function holdCheckLine(hold) {
 const RESET_UNDO_MIN_PLIES = 3;
 /** 出しておく時間。先に1手指したときはそこで消える */
 const RESET_UNDO_MS = 10000;
-/** 画面の上端（アンカー広告が出ていればその下）との、すき間 */
-const SCREEN_EDGE_GAP = 14;
 
 let resetUndoSnapshot = null;
 let resetUndoHideTimer = null;
@@ -7379,6 +7385,8 @@ function captureResetUndo(from) {
         startTracked: gameStartTracked,
         startedFrom: gameStartedFrom,
         startedAt: gameStartedAt,
+        endTracked: gameEndTracked,
+        winCounted: gameWinCounted,
         record: recordedGame ? { ...recordedGame } : null,
         plan: aiPlan
     };
@@ -7392,8 +7400,7 @@ function captureResetUndo(from) {
 function placeResetUndo() {
     const bar = resetUndoElement;
     if (!bar || bar.hidden) return;
-    const top = screenBandHeight(bar, 'top') + SCREEN_EDGE_GAP;
-    bar.style.setProperty('--reset-undo-top', `${Math.round(top)}px`);
+    bar.style.setProperty('--top-band', `${Math.round(screenBandHeight(bar, 'top'))}px`);
 }
 
 /** 時間で引っ込めるまでの待ち。フォーカスが入っている間は数え直さない */
@@ -7471,6 +7478,8 @@ function applyResetUndo() {
     gameStartTracked = snapshot.startTracked;
     gameStartedFrom = snapshot.startedFrom;
     gameStartedAt = snapshot.startedAt;
+    gameEndTracked = !!snapshot.endTracked;
+    gameWinCounted = !!snapshot.winCounted;
 
     renderBoard();
     renderCapturedPieces();
@@ -7744,8 +7753,7 @@ function openFriendModal(modal) {
     if (!modal) return;
     if (openFriendModalElement !== modal) friendModalReturnFocus = document.activeElement;
     openFriendModalElement = modal;
-    modal.style.display = 'flex';
-    watchModalBands(modal);
+    setModalOpen(modal, true, 'flex');
     document.body.classList.add('modal-open');
     document.addEventListener('keydown', handleFriendModalKeydown);
     const closeBtn = modal.querySelector('.settings-modal-close-btn');
@@ -7757,8 +7765,7 @@ function closeFriendModals() {
     // AI難易度モーダルも同じ開閉インフラを共用している
     [friendQrModal, friendGuideModal, friendTimeModal, difficultyModal, kifuImportModal, kifuBranchModal, friendInviteModal].forEach((m) => {
         if (m && m.style.display !== 'none' && m.style.display !== '') {
-            m.style.display = 'none';
-            stopModalBands(m);
+            setModalOpen(m, false, 'flex');
             closedAny = true;
         }
     });
@@ -8154,8 +8161,7 @@ function openBlockedList() {
     const modal = document.getElementById('blocked-modal') || buildBlockedList();
     renderBlockedList();
     blockedListReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    modal.hidden = false;
-    watchModalBands(modal);
+    setModalOpen(modal, true);
     document.addEventListener('keydown', handleBlockedListKeydown);
     modal.querySelector('.settings-modal-close-btn').focus();
 }
@@ -8165,8 +8171,7 @@ function closeBlockedList() {
     if (!modal || modal.hidden) return;
     // 解除の数は閉じた時点で数える（押し間違えてすぐ「元に戻す」を押した分は数えない）
     modal.querySelectorAll('li.is-released').forEach(() => track('player_unblock', {}));
-    modal.hidden = true;
-    stopModalBands(modal);
+    setModalOpen(modal, false);
     document.removeEventListener('keydown', handleBlockedListKeydown);
     blockedListReturnFocus?.focus();
     blockedListReturnFocus = null;
@@ -8269,8 +8274,7 @@ function openSettingsModal() {
         ? settingsIconButton
         : document.activeElement;
     renderBlockedPlayersCount();
-    settingsModal.style.display = 'flex';
-    watchModalBands(settingsModal);
+    setModalOpen(settingsModal, true, 'flex');
     document.body.classList.add('modal-open');
     document.addEventListener('keydown', handleSettingsModalKeydown);
     settingsModalCloseButton.focus();
@@ -8279,8 +8283,7 @@ function openSettingsModal() {
 function closeSettingsModal() {
     closeBlockedList();
     const hadMatchSettings = matchSettingsDraft !== null;
-    settingsModal.style.display = 'none';
-    stopModalBands(settingsModal);
+    setModalOpen(settingsModal, false, 'flex');
     document.body.classList.remove('modal-open');
     document.removeEventListener('keydown', handleSettingsModalKeydown);
     const returnFocus = settingsModalReturnFocusElement instanceof HTMLElement
@@ -8410,16 +8413,14 @@ function openFeedbackModal() {
     feedbackForm.hidden = false;
     feedbackThanks.hidden = true;
     hideFeedbackError();
-    feedbackModal.style.display = 'flex';
-    watchModalBands(feedbackModal);
+    setModalOpen(feedbackModal, true, 'flex');
     document.body.classList.add('modal-open');
     document.addEventListener('keydown', handleFeedbackModalKeydown);
     feedbackTextarea.focus();
 }
 
 function closeFeedbackModal() {
-    feedbackModal.style.display = 'none';
-    stopModalBands(feedbackModal);
+    setModalOpen(feedbackModal, false, 'flex');
     document.body.classList.remove('modal-open');
     document.removeEventListener('keydown', handleFeedbackModalKeydown);
     menuIconButton.focus();
@@ -9628,7 +9629,10 @@ function onlineRatingResultFor(match, mySide) {
 // ゲーム終了ダイアログの表示
 function showGameOverDialog(winner, reason) {
     closeRatingHelp();
-    trackGameEnd(winner, reason);
+    if (!gameEndTracked) {
+        gameEndTracked = true;
+        trackGameEnd(winner, reason);
+    }
     holdCheckLine(true); // 盤が隠れているあいだは王手の線の時間を数えない
 
     // 開いたままのモーダル（難易度選択など）が結果ダイアログに重ならないよう閉じる
@@ -9653,9 +9657,12 @@ function showGameOverDialog(winner, reason) {
     const isPlayerWin = gameMode === 'ai' && winner === (aiPlayerSide === SENTE ? '先手' : '後手');
     if (winner !== '引き分け' && isPlayerWin) {
         // AI対戦の勝利数（難易度不問）。「だれかと対戦」の解放条件のひとつ
-        try {
-            localStorage.setItem('shogi_ai_win_count', String(readAiWinCount() + 1));
-        } catch (_) { /* ignore */ }
+        if (!gameWinCounted) {
+            gameWinCounted = true;
+            try {
+                localStorage.setItem('shogi_ai_win_count', String(readAiWinCount() + 1));
+            } catch (_) { /* ignore */ }
+        }
         const nextLevel = LEVEL_PROGRESSION[aiDifficulty];
         if (nextLevel && !isLevelUnlocked(nextLevel)) {
             unlockLevel(nextLevel);
@@ -9765,6 +9772,7 @@ function showLevelUnlockPopup(level) {
     `;
 
     document.body.appendChild(popup);
+    setScreenBandVars(popup);
 
     // 3.5秒後に自動で消える
     setTimeout(() => {
@@ -9862,19 +9870,17 @@ function copyLink() {
 function openRatingHelp() {
     if (!ratingHelpDialog.hidden || gameResultRank.hidden || gameResultRank.classList.contains('is-pending')) return;
     ratingHelpDialog.querySelector('details').open = false;
-    ratingHelpDialog.hidden = false;
+    setModalOpen(ratingHelpDialog, true);
     ratingHelpDialog.querySelector('.rating-help-scroll').scrollTop = 0;
     ratingHelpButton.setAttribute('aria-expanded', 'true');
     gameOverDialog.inert = true;
     document.body.classList.add('modal-open');
-    watchModalBands(ratingHelpDialog);
     document.getElementById('rating-help-title').focus({ preventScroll: true });
 }
 
 function closeRatingHelp() {
     if (ratingHelpDialog.hidden) return;
-    ratingHelpDialog.hidden = true;
-    stopModalBands(ratingHelpDialog);
+    setModalOpen(ratingHelpDialog, false);
     ratingHelpButton.setAttribute('aria-expanded', 'false');
     gameOverDialog.inert = false;
     document.body.classList.remove('modal-open');
@@ -11511,7 +11517,8 @@ function showPWAInstallBanner() {
 
     const banner = document.getElementById('pwa-install-banner');
     if (banner) {
-        banner.style.display = 'flex';
+        // 画面の下に固定して出すので、PCでは下のアンカー広告の上へ持ち上げる
+        setModalOpen(banner, true, 'flex');
         hasShownInstallBanner = true;
     }
 }
@@ -11520,7 +11527,7 @@ function showPWAInstallBanner() {
 function showIOSInstallModal() {
     const modal = document.getElementById('ios-install-modal');
     if (modal) {
-        modal.style.display = 'flex';
+        setModalOpen(modal, true, 'flex');
         // iOSはインストールを促す案内しか出せない（承諾・拒否はブラウザ側で分からない）
         track('pwa_prompt', { result: 'ios_view' });
     }
@@ -11529,17 +11536,13 @@ function showIOSInstallModal() {
 // iOSインストールモーダルを非表示
 function hideIOSInstallModal() {
     const modal = document.getElementById('ios-install-modal');
-    if (modal) {
-        modal.style.display = 'none';
-    }
+    if (modal) setModalOpen(modal, false, 'flex');
 }
 
 // PWAインストールバナーを非表示
 function hidePWAInstallBanner() {
     const banner = document.getElementById('pwa-install-banner');
-    if (banner) {
-        banner.style.display = 'none';
-    }
+    if (banner) setModalOpen(banner, false, 'flex');
 }
 
 // インストールボタンのイベントリスナー

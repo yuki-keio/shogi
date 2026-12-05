@@ -287,23 +287,19 @@ function syncTsumeStateFromHistory() {
     const played = Math.max(0, currentHistoryIndex);
 
     tsumeRemaining = problem ? Math.max(0, problem.moves - played) : 0;
-    tsumeFailed = false;
+    // 手数を使い切って玉に逃げられた局面。先端へ進み直しても続きは指させない
+    // （ここで指せると、手数を超えて詰ませたのに正解になる）
+    tsumeFailed = !!problem && played > problem.moves;
+    if (tsumeFailed) gameOver = true;
 
-    // 作意から分かれた地点。外れた手（tsumeOffLine）でも別解（tsumeAltLine）でも、
-    // そこから先は焼き込んだ手順が使えないという意味では同じなので、同じ扱いにする
+    // 作意から分かれた地点の記録は「待った」では消さない。分かれた局面へ ＞ で進み直したときに
+    // 作意どおりと取り違えないため。消すのは、その手より前で指し直して履歴が切り詰められたときだけ
+    // （tsumeForgetTruncatedBranch）。外れた手（tsumeOffLine）でも別解（tsumeAltLine）でも、
+    // 分かれた先では焼き込んだ手順が使えないので、作意の進行位置は分かれた時点で止めておく
+    tsumeOffLine = tsumeDeviationIndex >= 0 && played > tsumeDeviationIndex;
+    tsumeAltLine = tsumeAltIndex >= 0 && played > tsumeAltIndex;
     const branchIndex = tsumeOffLine ? tsumeDeviationIndex : tsumeAltLine ? tsumeAltIndex : -1;
-
-    if (branchIndex >= 0 && played > branchIndex) {
-        // まだ分かれた手より先にいる。作意の進行位置は分かれた時点で止めておく
-        tsumePly = Math.max(0, Math.floor(branchIndex / 2));
-    } else {
-        tsumeOffLine = false;
-        tsumeAltLine = false;
-        tsumeDeviationIndex = -1;
-        tsumeDeviationPly = 0;
-        tsumeAltIndex = -1;
-        tsumePly = Math.max(0, Math.floor(played / 2));
-    }
+    tsumePly = Math.max(0, Math.floor((branchIndex >= 0 ? branchIndex : played) / 2));
 
     tsumeHintShown = false;
     // 局面を戻す用事はここ以外にもある（王手でない手の差し戻しなど）。
@@ -314,6 +310,23 @@ function syncTsumeStateFromHistory() {
     // 「待った」で詰み上がりより前に戻ったなら、正解の知らせも引っ込める
     hideTsumeResult();
     renderTsumeUi();
+}
+
+/**
+ * 攻方が指した直後に呼ぶ。指した手より先の履歴は切り詰められているので、
+ * それ以降で作意から分かれた記録はもう盤上に無い手のもの。残すと、指し直した先を外れと取り違える。
+ */
+function tsumeForgetTruncatedBranch() {
+    const movedFrom = currentHistoryIndex - 1;
+    if (tsumeDeviationIndex >= movedFrom) {
+        tsumeOffLine = false;
+        tsumeDeviationIndex = -1;
+        tsumeDeviationPly = 0;
+    }
+    if (tsumeAltIndex >= movedFrom) {
+        tsumeAltLine = false;
+        tsumeAltIndex = -1;
+    }
 }
 
 /**
@@ -469,6 +482,7 @@ function tsumeAfterMove(usiMove) {
     if (tsumeAutoPlaying) return;
     const problem = tsumeProblems[tsumeCurrent];
     if (!problem) return;
+    tsumeForgetTruncatedBranch();
 
     // 王手を続けるのは詰将棋のルール。ここだけは即座に戻して理由を伝える
     if (!isCheck) {
@@ -499,13 +513,8 @@ function tsumeAfterMove(usiMove) {
         // 作意手そのものなら、焼き込んだ応手をそのまま指せる（探索を待たせずに済む）。
         // 合法性を確かめるのは、「待った」と「進む」で作意の進行位置がずれていても
         // 違法手を盤に載せないため。executeAIMove は合法性を見ないので、ここが最後の砦。
-        if (usiMove === step.attack || isTsumePromotionTwin(usiMove, step)) {
-            if (step.defend === null) {
-                // 作意の最終手なのに詰んでいない＝データが壊れている。念のため正解にしておく
-                tsumePly++;
-                tsumeFinish();
-                return;
-            }
+        // 作意の最終手（応手なし）なのに詰んでいないときは、下の別解と同じく探索に任せる
+        if ((usiMove === step.attack || isTsumePromotionTwin(usiMove, step)) && step.defend !== null) {
             if (canPlayTsumeDefense(step.defend)) {
                 tsumePly++;
                 tsumePlayDefense(session, step.defend, startedAt, false);
@@ -1658,7 +1667,7 @@ function tsumeShareUrl() {
 
     const solved = tsumeStatus.filter((status) => status === 'solved').length;
     const grid = tsumeProblems
-        .map((problem, index) => (tsumeStatus[index] === 'solved' ? '🟧' : '⬜'))
+        .map((problem, index) => (tsumeStatus[index] === 'solved' ? '🟧' : '⬜')) // 絵文字可: シェアする文の中の盤面の図
         .join('');
 
     const lines = [`詰将棋Web ${tsumeShareDate()}　${solved}/${tsumeProblems.length}問`, grid];

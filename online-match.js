@@ -20,6 +20,7 @@
     const SHODAN_RANK = ONLINE_RANK_LABELS.indexOf('初段'); // 初段の添字（サーバーの RANKS と同じ並び）
     const CANCEL_CLOSE_CODE = 4001;        // ✕で取り消すときの close コード。サーバーはこれで「接続が切れた」と見分ける
     const MM_WS_PING_INTERVAL_MS = 10000;  // Matchmakerは対局WSと同じping/pong自動応答
+    const MM_WS_PONG_TIMEOUT_MS = 25000;   // pong がこれだけ途絶えたら、黙って切れたとみなして並び直す
     const FOUND_PAUSE_MS = 1500;           // 緑カードを見せる時間 = 対局WS接続を待つ時間
     const STATS_REFRESH_MS = 30000;
     const BOT_FALLBACK_KEY = 'shogi_bot_fallback'; // '0' = 60秒COMフォールバックを使わない（読むだけ。ON/OFFは設定＝shogi.js が保存する）
@@ -33,6 +34,7 @@
         phase: 'lobby',      // 'lobby' | 'seeking' | 'found' | 'game'
         ws: null,
         pingTimer: null,
+        lastPongAt: 0,
         countdownTimer: null,
         watchTimer: null,
         watchDeadline: null,
@@ -929,6 +931,7 @@
         mm.ws = ws;
         ws.onopen = () => startQueuePing();
         ws.onmessage = (ev) => {
+            if (mm.ws === ws) mm.lastPongAt = Date.now();
             if (typeof ev.data !== 'string' || ev.data === 'pong') return;
             let msg = null;
             try { msg = JSON.parse(ev.data); } catch (_) { return; }
@@ -959,8 +962,15 @@
 
     function startQueuePing() {
         stopQueuePing();
+        mm.lastPongAt = Date.now();
         mm.pingTimer = setInterval(() => {
             if (!mm.ws || mm.ws.readyState !== WebSocket.OPEN) return;
+            if (Date.now() - mm.lastPongAt > MM_WS_PONG_TIMEOUT_MS) {
+                // 閉じた知らせも来ないまま切れている。このままだと組まれても知らせが届かず、
+                // 入室の締め切りで切断負けになる。並び直す（待った時間はサーバーが3分覚えている）
+                if (mm.phase === 'seeking') openQueueWs();
+                return;
+            }
             try { mm.ws.send('ping'); } catch (_) { /* ignore */ }
         }, MM_WS_PING_INTERVAL_MS);
     }
@@ -1043,6 +1053,7 @@
         playerSide: null,
         comSide: null,
         worker: null,
+        workerRetried: false, // 落ちた Worker を作り直したか。続けて落ちたら作り直さず終える
         reqId: 0,
         plan: null, // COMの作戦（戦法）の状態。チュートリアルは null（作戦を使わない）
         tutorialLevel: 0, // TUTORIAL_LEVELS のインデックス。緩む方向にしか動かない（対局中は戻さない）
@@ -1333,6 +1344,7 @@
         worker.onmessage = (e) => {
             const { type, data } = (e && e.data) || {};
             if (type !== 'bestMove' || !data) return;
+            local.workerRetried = false;
             if (!local.active || data.requestId !== local.reqId) return; // 古い応答
             local.plan = data.plan ?? null;
             if (gameOver || currentPlayer !== local.comSide) return;
@@ -1344,7 +1356,26 @@
                 localEndGame(local.playerSide, 'checkmate');
             }
         };
-        worker.onerror = () => { /* 応答が来なければ手番の時間切れ処理が拾う */ };
+        worker.onerror = (error) => {
+            recordDiagnosticError(
+                'ai-worker',
+                error && error.message ? error.message : 'worker error',
+                buildErrorSignature(error || {}, 'ai-worker.js')
+            );
+            // 読み込みに失敗した Worker は返事をしないまま残る。使い回すと、このタブのCOM戦が
+            // 毎回COMの時間切れで終わる（実力値も付かない）ので捨てる
+            if (local.worker !== worker) return;
+            try { worker.terminate(); } catch (_) { /* ignore */ }
+            local.worker = null;
+            if (!local.active || gameOver || currentPlayer !== local.comSide) return;
+            if (local.workerRetried) {
+                // 作り直しても駄目。Worker を作れないときと同じ扱いで終える
+                localEndGame(local.playerSide, 'disconnect');
+                return;
+            }
+            local.workerRetried = true;
+            requestComMove();
+        };
         local.worker = worker;
         return worker;
     }
@@ -1747,7 +1778,9 @@
             if (!progress.days[problem.date]) progress.days[problem.date] = {};
             const day = progress.days[problem.date];
             const already = day[problem.level];
-            day[problem.level] = flawless || already === 'clean' ? 'clean' : 'solved';
+            // 一発正解にするのは、その日その問題に記録が無いときだけ。詰将棋ページで答えを見た
+            // （'assisted'）・一度で解けなかった（'solved'）記録を、待ち時間の正解で書き換えない
+            day[problem.level] = already === 'clean' || (flawless && !already) ? 'clean' : 'solved';
             progress.total += 1;
             localStorage.setItem('shogi_tsume_v1', JSON.stringify(progress));
         } catch (_) { /* ignore */ }
@@ -1978,7 +2011,7 @@
             }
         }
         gateGuideReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        modal.style.display = 'flex';
+        setModalOpen(modal, true, 'flex');
         document.body.classList.add('modal-open');
         document.addEventListener('keydown', handleGateGuideKeydown);
         document.getElementById('mm-gate-tutorial-btn')?.focus();
@@ -1987,7 +2020,7 @@
     function hideGateGuide() {
         const modal = document.getElementById('mm-gate-modal');
         if (!modal || modal.style.display === 'none') return;
-        modal.style.display = 'none';
+        setModalOpen(modal, false, 'flex');
         document.body.classList.remove('modal-open');
         document.removeEventListener('keydown', handleGateGuideKeydown);
         if (gateGuideReturnFocus) {
@@ -2089,8 +2122,7 @@
             }, SEARCH_CHOICE_UNCHECK_MS),
             returnFocus: document.activeElement instanceof HTMLElement ? document.activeElement : null,
         };
-        modal.hidden = false;
-        watchModalBands(modal); // 上下のアンカー広告の下に見出しと✕が潜らないよう、帯の高さを余白に入れる
+        setModalOpen(modal, true); // 上下のアンカー広告の下に見出しと✕が潜らないよう、帯の高さを余白に入れる
         document.body.classList.add('modal-open');
         document.addEventListener('keydown', handleSearchChoiceKeydown);
         document.getElementById('mm-search-ok').focus({ preventScroll: true });
@@ -2102,8 +2134,7 @@
         clearTimeout(searchChoice.timer);
         const { returnFocus } = searchChoice;
         searchChoice = null;
-        modal.hidden = true;
-        stopModalBands(modal);
+        setModalOpen(modal, false);
         document.body.classList.remove('modal-open');
         document.removeEventListener('keydown', handleSearchChoiceKeydown);
         if (returnFocus && returnFocus.offsetParent !== null) returnFocus.focus({ preventScroll: true });
@@ -2311,8 +2342,7 @@
         document.getElementById('mm-block-name').textContent = name || '';
         document.getElementById('mm-block-honorific').textContent = name ? subject.slice(name.length) : subject;
         blockConfirm = { target: { key: target.key, name: name || '' }, returnFocus: button };
-        modal.hidden = false;
-        watchModalBands(modal); // 上下のアンカー広告の下に見出しと✕が潜らないようにする
+        setModalOpen(modal, true); // 上下のアンカー広告の下に見出しと✕が潜らないようにする
         document.body.classList.add('modal-open');
         document.addEventListener('keydown', handleBlockConfirmKeydown);
         document.getElementById('mm-block-ok').focus({ preventScroll: true });
@@ -2323,8 +2353,7 @@
         if (!blockConfirm || !modal) return;
         const { returnFocus } = blockConfirm;
         blockConfirm = null;
-        modal.hidden = true;
-        stopModalBands(modal);
+        setModalOpen(modal, false);
         document.body.classList.remove('modal-open');
         document.removeEventListener('keydown', handleBlockConfirmKeydown);
         if (returnFocus && !returnFocus.hidden && returnFocus.offsetParent !== null) returnFocus.focus({ preventScroll: true });

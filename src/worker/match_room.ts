@@ -52,10 +52,6 @@ const DISCONNECT_SHOW_AFTER_MS = 15_000;
 // While a match is running the DO wakes at least this often as a safety net
 // (silent TCP death detection + authoritative state re-sync).
 const ACTIVE_TICK_MS = 60_000;
-// A WebSocket counts as "live" if its last ping auto-response (or open) is
-// newer than this. The client pings every 5s, but keep this at 25s: clients
-// running a year-long cached older script still ping only every 10s.
-const WS_FRESH_MS = 25_000;
 // 1つの席で同時につながっていられる接続の数（ふつうはタブ1枚に1本）。上限が無いと、つながるたびに
 // 全員へ盤面を送り直すので、接続を大量に開くだけで部屋の処理が詰まる。相手の手は届いた時刻で
 // 持ち時間を判定するので、詰まらせれば相手を時間切れ負けにできてしまう（設計書 §18）
@@ -431,7 +427,10 @@ export class MatchRoom extends DurableObject<Env> {
 
   private sideConnected(side: Player, nowMs: number, exclude?: WebSocket): boolean {
     const ts = this.sideSocketFreshness(side, exclude);
-    return ts !== null && nowMs - ts < WS_FRESH_MS;
+    // 相手に切断の帯を出し始めるのと同じ15秒で切る。長くすると、その間は切断負けの予約が
+    // 入らず、帯の「残り0秒」より遅れて決着する（画面は5秒ごと、1年キャッシュの旧版は
+    // 10秒ごとに ping を送るので、つながっている席が15秒を超えて黙ることはない）
+    return ts !== null && nowMs - ts < DISCONNECT_SHOW_AFTER_MS;
   }
 
   // Both seats occupied = the match has started. (The creator may sit either
@@ -624,7 +623,8 @@ export class MatchRoom extends DurableObject<Env> {
         const show = ls + DISCONNECT_SHOW_AFTER_MS;
         const drop = ls + this.disconnectGraceMs(row, side);
         if (show > nowMs) next = Math.min(next, show);
-        if (drop > nowMs) next = Math.min(next, drop);
+        // 期限を過ぎていても捨てない（入り直しで予約がずれたときなど）。過去の時刻ならすぐ発火する
+        next = Math.min(next, Math.max(drop, nowMs));
       }
     }
     if (this.recordPending(row)) {

@@ -594,6 +594,11 @@ class SharedState {
     }
   }
 
+  /** 自己対局から受け取った棋譜の数 */
+  minedGames(): number {
+    return this.funnel.get("対局") ?? 0;
+  }
+
   funnelReport(): string[] {
     if (this.funnel.size === 0 && this.stageReach.size === 0) return [];
 
@@ -712,6 +717,12 @@ class SharedState {
   }
 }
 
+/**
+ * 生成が全く動かなかったときの終了コード。plan.ts の ALERT_EXIT_CODE と同じ扱いで、
+ * .github/workflows/tsume-daily.yml は出題予定づくりとデプロイを済ませてからジョブを赤くする。
+ */
+const ALERT_EXIT_CODE = 3;
+
 async function main(): Promise<void> {
   const options = parseArgs(process.argv.slice(2));
   ensureDirs();
@@ -756,10 +767,12 @@ async function main(): Promise<void> {
     `自己対局: ${options.selfplayProcs}プロセスで ${LADDER.join("/")}手詰の種を採ります`,
   );
 
+  let stoppedWorkers = 0;
   try {
     await Promise.all(
       Array.from({ length: options.workers }, (_, id) =>
         runWorker({ id, deadline, binPath, shared, games }).catch((err) => {
+          stoppedWorkers++;
           console.error(`worker${id} が停止しました: ${(err as Error).message}`);
         }),
       ),
@@ -792,6 +805,17 @@ async function main(): Promise<void> {
     `合計 ${total}問を追加しました。` +
       (surplus > 0 ? `うち ${surplus}問は在庫が満ちたあとの上積みです。` : ""),
   );
+
+  // 全部のワーカーが止まった・1局も採れなかったときは、エンジンか自己対局が壊れている。
+  // 在庫が尽きるまで気付けないので、ジョブを赤くさせる
+  const minedGames = shared.minedGames();
+  if (stoppedWorkers === options.workers || minedGames === 0) {
+    console.error(
+      `警告: 生成が動いていません（停止したワーカー ${stoppedWorkers}/${options.workers}・採掘した対局 ${minedGames}）。` +
+        `エンジンと自己対局を確認してください。`,
+    );
+    process.exitCode = ALERT_EXIT_CODE;
+  }
 }
 
 await main();

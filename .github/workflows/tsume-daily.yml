@@ -62,11 +62,22 @@ jobs:
       # 種は全手数とも自己対局から採る。やねうら王WASMはリポジトリに入っているので
       # ビルドもキャッシュも要らない。runner は 4 vCPU なので子プロセスは2つまで。
       - name: Replenish problem pool
+        id: generate
         run: |
+          set +e
           node scripts/tsume/generate.ts \
             --minutes="${{ github.event.inputs.minutes || '45' }}" \
             --selfplay-procs=2 \
             ${{ github.event.inputs.want && format('--want={0}', github.event.inputs.want) || '' }}
+          code=$?
+          set -e
+          # 3 は「生成が全く動かなかった」の合図（generate.ts の ALERT_EXIT_CODE）。
+          # 在庫はまだあるので出題予定づくりとデプロイは続け、最後にジョブを赤くする
+          if [ "$code" -eq 3 ]; then
+            echo "unhealthy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          exit "$code"
 
       # 作った問題はこの時点で保存する。あとの手順が失敗しても生成物を捨てないため。
       # 在庫が苦しいときほど後段で異常が出るので、順番が逆だと自力で回復できなくなる。
@@ -128,7 +139,7 @@ jobs:
       # デプロイまで終えてからジョブを赤くする。出題は今日のぶんが出たうえで、
       # 在庫の異常には気付けるようにするため。
       - name: Fail if the stock is unhealthy
-        if: steps.plan.outputs.unhealthy == 'true'
+        if: steps.plan.outputs.unhealthy == 'true' || steps.generate.outputs.unhealthy == 'true'
         run: |
-          echo "::error::詰将棋の在庫に問題があります。「Plan the next 30 days」の出力を確認してください"
+          echo "::error::詰将棋の在庫に問題があります。「Replenish problem pool」と「Plan the next 30 days」の出力を確認してください"
           exit 1

@@ -1502,6 +1502,10 @@ function checkPlanSeparately(planMove, aiPlayer) {
 
 const SEARCH_DEPTH = { novice: 1, easy: 1, medium: 2, hard: 3, super: 5 };
 
+// 置換表を書いたときの読みのパラメータ。キーは局面だけなので、強さを変えて始め直したときに
+// 前の強さの点数を引かないよう、変わったら表を空にする（checkPlanSeparately と同じ理由）
+let transpositionTableParams = '';
+
 function loadPosition(data) {
     board = data.board;
     capturedPieces = data.capturedPieces;
@@ -1532,7 +1536,11 @@ self.onmessage = function (e) {
 
         // Measure thinking time (lightweight - uses performance.now())
         const thinkingStartTime = performance.now();
-        if (transpositionTable.size > MAX_TT_SIZE) transpositionTable.clear();
+        const params = JSON.stringify([depth, knobs, currentExperimentParam]);
+        if (params !== transpositionTableParams || transpositionTable.size > MAX_TT_SIZE) {
+            transpositionTable.clear();
+            transpositionTableParams = params;
+        }
 
         const step = plan ? findPlanStep(plan, aiPlayer) : {};
         if (step.done) plan = { ...plan, off: true };

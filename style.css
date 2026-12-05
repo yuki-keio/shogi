@@ -1148,6 +1148,7 @@ label.settings-item { cursor: pointer; }
 
 /* 「︙」を押すと出るメニュー（online-match.js が body 直下に作る）。後手番は盤ごと回すので、盤の中には置かない。
    開いている間は透明な層で外側のタップを受け止め、盤まで届かせない（駒を選んでいたら指してしまうため） */
+/* 広告よけ不要: 透明な全画面の層。メニュー本体は「︙」の位置に出る */
 .player-menu-layer {
     position: fixed;
     inset: 0;
@@ -1245,6 +1246,7 @@ label.settings-item { cursor: pointer; }
 
 /* 自分の持ち時間が危険域のときだけ、画面の四隅から赤くにじませる。
    点滅させるのは opacity だけ（合成のみで済むので描画が軽い） */
+/* 広告よけ不要: 全画面の色だけの演出で、押すものが無い */
 #time-danger-overlay {
     position: fixed;
     inset: 0;
@@ -1602,6 +1604,7 @@ body.piece-dragging .captured-piece {
 }
 
 /* ドラッグ中にポインタへ追従するゴースト駒 */
+/* 広告よけ不要: 指に付いて動く駒 */
 #drag-ghost {
     position: fixed;
     left: 0;
@@ -1647,6 +1650,7 @@ body.piece-dragging .captured-piece {
     opacity: 0.35;
 }
 
+/* 広告よけ不要: 画面の真ん中に出る小さな選択肢で、端の広告に届かない */
 #promote-dialog{
     position:fixed;
     top:50%;
@@ -2892,6 +2896,7 @@ body.modal-open .menu-icon-btn {
 
 /* ---- 昇段カットイン（階級が変わる昇格のときだけ。生涯4回：3級・初段・四段・七段） ----
    要素は shogi.js が必要になったときだけ作って、終わったら消す。 */
+/* 広告よけ不要: 全画面の演出で、押すものが無い */
 .promo-cutin {
     position: fixed;
     inset: 0;
@@ -3666,7 +3671,7 @@ body.modal-open .menu-icon-btn {
 /* ===== PWA インストールバナー ===== */
 #pwa-install-banner {
     position: fixed;
-    bottom: 0;
+    bottom: var(--bottom-band, 0px);
     left: 0;
     right: 0;
     background: linear-gradient(135deg, #5C3D2E 0%, #4a3123 100%);
@@ -3906,7 +3911,7 @@ body.modal-open .menu-icon-btn {
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 20px;
+    padding: calc(20px + var(--top-band, 0px)) 20px calc(20px + var(--bottom-band, 0px));
     box-sizing: border-box;
 }
 
@@ -4126,10 +4131,10 @@ body.modal-open .menu-icon-btn {
     }
 }
 
-/* レベル解放ポップアップ */
+/* レベル解放ポップアップ。スマホは上の広告に頭が隠れるので、その高さだけ下げる */
 #level-unlock-popup {
     position: fixed;
-    top: -23%;
+    top: calc(var(--top-band, 0px) - 23%);
     left: 0;
     width: 100%;
     height: 100%;
@@ -4288,6 +4293,7 @@ body.modal-open .menu-icon-btn {
 }
 
 /* 対戦開始オーバーレイ */
+/* 広告よけ不要: 全画面の演出で、押すものが無い */
 #match-start-overlay {
     position: fixed;
     top: 0;
@@ -4800,7 +4806,7 @@ body.online-seeking #controls { display: none; }
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 16px;
+    padding: calc(16px + var(--top-band, 0px)) 16px calc(16px + var(--bottom-band, 0px));
 }
 .mm-gate-card { width: min(360px, 100%); }
 .mm-gate-lead {
@@ -4923,12 +4929,12 @@ body.online-seeking.mm-no-tsume #board-area { display: none; }
 /* ============ 王手・二歩・打ち歩詰めの知らせ ============
    盤の上の流れに置くと、出入りのたびに盤・棋譜バー・操作ボタンがまとめてずれて
    「＜ ＞」の連打が途切れる。画面に固定すれば何も動かない。
-   位置と広告よけは下の「元に戻す」バーと同じ仕組み（--board-notice-top は
+   位置と広告よけは下の「元に戻す」バーと同じ仕組み（--top-band は
    shogi.js の placeBoardNotice が入れる）。読むだけのものなので当たり判定は切ってある */
 #board-notice {
     position: fixed;
     left: 50%;
-    top: var(--board-notice-top, 14px);
+    top: calc(var(--top-band, 0px) + 14px);
     /* 出るときに上から少し下ろす。is-open で translateY を打ち消す */
     transform: translateX(-50%) translateY(-10px);
     z-index: 55;
@@ -5014,12 +5020,12 @@ body.online-seeking.mm-no-tsume #board-area { display: none; }
    画面の上部に固定して出す。本文の流れに挟むと出たぶんだけ下の広告や操作ボタンが動くが、
    固定なら何も動かない。下ではなく上に出すのは、下は自分の駒と操作ボタン（＜ ＞ 新規対局）が
    並ぶ側で、画面の高さによってはそこを塞いでしまい、押したつもりの操作が
-   「元に戻す」に化けるため。--reset-undo-top は shogi.js の placeResetUndo が入れる
+   「元に戻す」に化けるため。--top-band は shogi.js の placeResetUndo が入れる
    （スマホは画面の上にアンカー広告が出るので、その高さを実測してよける）。 */
 #reset-undo {
     position: fixed;
     left: 50%;
-    top: var(--reset-undo-top, 14px);
+    top: calc(var(--top-band, 0px) + 14px);
     /* 出るときに上から少し下ろす。is-open で translateY を打ち消す */
     transform: translateX(-50%) translateY(-10px);
     z-index: 55;
