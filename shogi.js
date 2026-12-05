@@ -9750,6 +9750,9 @@ function showMatchStartOverlay(side) {
     }, 3000);
 }
 
+/** レベル解放のアイコン。掛け金の外れた金の錠と、きらめき */
+const LEVEL_UNLOCK_ICON = '<svg viewBox="0 0 64 64" width="1.25em" height="1.25em" aria-hidden="true"><defs><radialGradient id="unlock-glow" cx="50%" cy="55%" r="50%"><stop offset="0" stop-color="#ffd36b" stop-opacity=".5"/><stop offset="1" stop-color="#ffd36b" stop-opacity="0"/></radialGradient><linearGradient id="unlock-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe7a0"/><stop offset=".55" stop-color="#ffc24a"/><stop offset="1" stop-color="#e8891c"/></linearGradient></defs><circle cx="32" cy="37" r="29" fill="url(#unlock-glow)"/><path d="M22.5 32V21a10 10 0 0 1 20 0v2.5" fill="none" stroke="#ffd56e" stroke-width="5" stroke-linecap="round" transform="rotate(-24 22.5 32)"/><rect x="15" y="30" width="34" height="25" rx="6" fill="url(#unlock-body)"/><rect x="18" y="32.5" width="28" height="4" rx="2" fill="#fff7d6" opacity=".6"/><path d="M32 39a3.4 3.4 0 0 0-1.7 6.3v3.9h3.4v-3.9A3.4 3.4 0 0 0 32 39z" fill="#8a4a10"/><path fill="#fffbe8" d="M51 6Q51 12 57 12Q51 12 51 18Q51 12 45 12Q51 12 51 6z"/><path fill="#ffd56e" d="M58 20.8Q58 24 61.2 24Q58 24 58 27.2Q58 24 54.8 24Q58 24 58 20.8z"/><path fill="#ffd56e" d="M11 12.4Q11 16 14.6 16Q11 16 11 19.6Q11 16 7.4 16Q11 16 11 12.4z"/></svg>';
+
 // レベル解放ポップアップを表示
 function showLevelUnlockPopup(level) {
     const levelName = getDifficultyLabel(level);
@@ -9764,7 +9767,7 @@ function showLevelUnlockPopup(level) {
     popup.id = 'level-unlock-popup';
     popup.innerHTML = `
         <div class="unlock-popup-content">
-            <div class="unlock-icon"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="#ffc94a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="11" width="15" height="10" rx="2.2"/><path d="M8 11V7.5a4 4 0 0 1 7.6-1.8"/><circle cx="12" cy="16" r="1.4" fill="#ffc94a" stroke="none"/></svg></div>
+            <div class="unlock-icon">${LEVEL_UNLOCK_ICON}</div>
             <div class="unlock-title">新たなレベル解放！</div>
             <div class="unlock-level-name">${levelName}</div>
             <div class="unlock-message">さらなる高みへ！</div>

@@ -1585,6 +1585,9 @@ function restoreTsumeStatusFromProgress() {
  * 1日目から出す。始めた日に何も出ないと、次の日に「2日連続」が急に現れることになり、
  * 何を数えているのかが伝わらない。
  */
+/** 連続日数に添える二色の炎 */
+const TSUME_STREAK_ICON = '<svg viewBox="0 0 24 24" width="1.3em" height="1.3em" style="vertical-align:-0.28em;margin-right:2px" aria-hidden="true"><path fill="#e0492a" d="M12 1.8c.7 3.3-1.1 5.3-2.9 7.3C7.4 11 5.6 13.1 5.6 16a6.4 6.4 0 0 0 12.8 0c0-2.8-1.4-4.9-3-6.4-.2 1.6-.9 2.8-2.1 3.3.5-3.9-.2-8-1.3-11.1z"/><path fill="#ffb43a" d="M12.2 11.6c.4 1.9-.6 3-1.6 4-.6.7-1.1 1.4-1.1 2.4a2.6 2.6 0 0 0 5.2 0c0-1.8-1.1-3.3-2.5-6.4z"/></svg>';
+
 function tsumeStreakText() {
     if (tsumeDate && !isTsumeDateToday()) return '';
     const streak = tsumeLiveStreak();
@@ -1608,7 +1611,11 @@ function renderTsumeUi() {
     });
 
     const streak = document.getElementById('tsume-streak');
-    if (streak) streak.textContent = tsumeStreakText();
+    if (streak) {
+        const text = tsumeStreakText();
+        streak.textContent = text;
+        if (text) streak.insertAdjacentHTML('afterbegin', TSUME_STREAK_ICON);
+    }
 
     // 残り手数。「この手数で詰ませる」という制約が常に見えていないと、
     // 手数を使い切ったときに何が起きたのか分からない。
