@@ -15,7 +15,8 @@
 //       { id: 'now', label: '今' },
 //       { id: 'a', label: '案A', css: '.foo{gap:4px}', apply: (page, scene) => page.evaluate(() => { … }) },
 //     ],
-//     scenes: [{ id: 'open', title: '開いたところ', path: '/', prepare: (page) => page.click('#settings-icon'), target: '#settings-modal' }],
+//     scenes: [{ id: 'open', title: '開いたところ', path: '/', prepare: (page) => page.click('#settings-icon'), target: '#settings-modal',
+//                zoom: '#settings-modal .settings-modal-header' }],   // zoom を書くと、その周りを拡大した切り抜きも並べる
 //     devices: …,                                   // DEVICES を差し替えたいときだけ
 //   };
 // css は差し込む CSS、apply はマークアップを差し替える処理。承認された案はこれをそのまま本体へ移す。
@@ -71,7 +72,7 @@ async function shoot(spec, base) {
         for (const scene of spec.scenes) {
           const context = await browser.newContext({
             viewport: { width: device.width, height: device.height },
-            deviceScaleFactor: 2,
+            deviceScaleFactor: 3, // 拡大の切り抜きでも細部がつぶれないように
             isMobile: device.mobile,
             hasTouch: device.mobile,
           });
@@ -90,6 +91,17 @@ async function shoot(spec, base) {
           await page.waitForLoadState('networkidle').catch(() => {});
           const image = await page.screenshot({ type: 'jpeg', quality: 82 });
           shots[`${device.id}/${variant.id}/${scene.id}`] = image.toString('base64');
+          if (scene.zoom) {
+            const box = await page.locator(scene.zoom).first().boundingBox();
+            if (box) {
+              const pad = scene.zoomPad ?? 16;
+              const x = Math.max(0, box.x - pad);
+              const y = Math.max(0, box.y - pad);
+              const clip = { x, y, width: Math.min(device.width - x, box.width + pad * 2), height: Math.min(device.height - y, box.height + pad * 2) };
+              const zoomed = await page.screenshot({ type: 'png', clip });
+              shots[`${device.id}/${variant.id}/${scene.id}/zoom`] = { data: zoomed.toString('base64'), width: clip.width };
+            }
+          }
           await context.close();
         }
       }
@@ -109,6 +121,11 @@ function render(spec, shots) {
   const toggles = spec.variants.map((v) => `#v-${v.id}:checked~.tabs label[for=v-${v.id}]{background:var(--accent);border-color:var(--accent);color:#fff}#v-${v.id}:checked~.p-${v.id}{display:block}`).join('');
   const panels = spec.variants.map((v) => `<section class="panel p-${v.id}">${spec.scenes.map((s) => `
 <h2>${escapeHtml(s.title)}</h2>${s.note ? `<p class="note">${escapeHtml(s.note)}</p>` : ''}
+${s.zoom ? `<div class="zoom">${devices.map((d) => {
+    const z = shots[`${d.id}/${v.id}/${s.id}/zoom`];
+    // 実寸の3倍で並べる（撮影も3倍なので、画面の1pxが画像の1pxに当たり、ぼやけない）
+    return z ? `<figure><figcaption>${escapeHtml(d.label)}・3倍に拡大</figcaption><img src="data:image/png;base64,${z.data}" style="width:${Math.round(z.width * 3)}px" alt=""></figure>` : '';
+  }).join('')}</div>` : ''}
 <div class="row">${devices.map((d) => `<figure style="--w:${d.width}"><figcaption>${escapeHtml(d.label)}（${d.band.edge === 'top' ? '上' : '下'}に広告${d.band.height}px）</figcaption><img src="data:image/jpeg;base64,${shots[`${d.id}/${v.id}/${s.id}`]}" alt=""></figure>`).join('')}</div>`).join('')}</section>`).join('');
   return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(spec.title)}</title><style>
@@ -122,7 +139,8 @@ main>input{position:absolute;opacity:0;pointer-events:none}
 .panel{display:none}${toggles}
 h2{font-size:16px;margin:22px 0 2px}.note{margin:0 0 8px;color:var(--sub);font-size:13px}
 .row{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}
-figure{margin:0;flex:0 1 calc(var(--w) * 1px);min-width:0;max-width:100%}figcaption{font-size:12px;color:var(--sub);margin-bottom:4px}
+figure{margin:0;flex:0 1 calc(var(--w) * 1px);min-width:0;max-width:100%}
+.zoom{display:flex;flex-direction:column;gap:12px;margin-bottom:14px;overflow-x:auto}.zoom figure{flex:none;max-width:none}.zoom img{max-width:none}figcaption{font-size:12px;color:var(--sub);margin-bottom:4px}
 img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:8px}
 </style></head><body><main>
 <h1>${escapeHtml(spec.title)}</h1>${spec.lead ? `<p class="lead">${escapeHtml(spec.lead)}</p>` : ''}

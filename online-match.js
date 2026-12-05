@@ -182,8 +182,13 @@
 
     // 時間では消さない。消えた分だけ下の実力値カードと「だれかと対戦」が後から動くため。
     // ロビーを離れたとき（syncNameLobby）と、ダイアログを開いたときに消す
-    function showNameNotice(message) {
+    // done: 変更を終えた知らせ。先頭にチェックの印を付ける
+    function showNameNotice(message, { done = false } = {}) {
         els.nameNotice.textContent = message;
+        if (done) {
+            els.nameNotice.insertAdjacentHTML('afterbegin',
+                '<svg class="name-notice-check" viewBox="0 0 24 24" fill="none" stroke="#4f8a4b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.3 4.3L19 7.3"/></svg>');
+        }
     }
 
     function generatedDraftName() {
@@ -317,7 +322,7 @@
             els.nameSave.removeAttribute('aria-label');
             renderPlayerName();
             closeNameEditor();
-            showNameNotice('表示名を変更しました');
+            showNameNotice('表示名を変更しました', { done: true });
         };
         if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
             finish();

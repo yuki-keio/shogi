@@ -5943,3 +5943,11 @@ body.kifu-shared #resign-button { display: none !important; }
 .records-save-message{flex:1;min-width:0}
 .records-save-retry{flex:none;min-width:66px;min-height:42px;padding:8px 10px;border:1px solid #b79569;border-radius:7px;color:#7a3c12;background:#fffdf8;font:inherit;cursor:pointer}
 .records-save-retry:disabled{opacity:.55;cursor:wait}
+
+/* 表示名を変えたあとの知らせのチェック（online-match.js の showNameNotice） */
+.name-notice-check {
+    width: 1.25em;
+    height: 1.25em;
+    margin-right: 3px;
+    vertical-align: -0.28em;
+}
