@@ -16,7 +16,7 @@ import {
 } from "./backup";
 import { loadView } from "./rating_store";
 import { deviceKind } from "./game_record";
-import { reviewFeedback } from "./feedback_review";
+import { DELIVERED_MAX, reviewFeedback, type ReviewWatch } from "./feedback_review";
 import { maskBadWords } from "./name_filter";
 import { isGeneratedName } from "../nickname/words";
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from "./room";
@@ -799,53 +799,85 @@ async function handleFeedback(
   const ua = (request.headers.get("User-Agent") || "").slice(0, FEEDBACK_UA_MAX_LENGTH);
   const modes = normalizeFeedbackModes(body.modes);
   const metaJson = feedbackMetaJson(body.context);
+  const reporter = feedbackReporter(body.context);
   // 🔴 要約は保存用に切り詰める前に作る。順番を逆にすると JSON.parse が失敗して
   //    Discordの「状況（自動）」欄がまるごと出なくなる。
   const summary = summarizeFeedbackMeta(metaJson);
   const inserted = await env.DB
-    .prepare("INSERT INTO feedback (message, ua, modes, meta) VALUES (?1, ?2, ?3, ?4)")
-    .bind(message, ua, modes, truncateFeedbackMeta(metaJson))
+    .prepare("INSERT INTO feedback (message, ua, modes, meta, reporter) VALUES (?1, ?2, ?3, ?4, ?5)")
+    .bind(message, ua, modes, truncateFeedbackMeta(metaJson), reporter)
     .run();
 
   // D1 is the source of truth; Discord is best-effort and must not affect the response.
   // 審査もここに含める。投稿した人は判定を待たず、結果も知らされない
-  ctx.waitUntil(reviewAndNotify(env, inserted.meta.last_row_id, message, modes, summary));
+  ctx.waitUntil(reviewAndNotify(env, inserted.meta.last_row_id, message, modes, summary, reporter));
   return jsonResponse({ ok: true });
 }
 
-// 廃棄した投稿は、誤判定を確かめられるよう少しの間だけ残す
-const FEEDBACK_DISCARD_KEEP_DAYS = 30;
+// 端末ごとの匿名ID（meta.reporter）。形の合わないものは無いものとして扱う
+function feedbackReporter(context: unknown): string | null {
+  const reporter = (context as { reporter?: unknown } | null)?.reporter;
+  return typeof reporter === "string" && /^[0-9a-f]{8}$/.test(reporter) ? reporter : null;
+}
+
+// 通知しないと判定された投稿がこの数に達した人を要注意として扱う（期限なしで数える）
+const FEEDBACK_WATCH_DISCARDS = 2;
+
+// 要注意の人なら、その人が前に運営者へ届けた意見を返す。読めなければ要注意でない扱いで審査を続ける
+async function loadReviewWatch(env: Env, id: number, reporter: string | null): Promise<ReviewWatch | null> {
+  if (!reporter) return null;
+  try {
+    const [discards, delivered] = await env.DB.batch<{ n?: number; text?: string | null }>([
+      env.DB
+        .prepare("SELECT count(*) AS n FROM feedback WHERE reporter = ?1 AND review_verdict = 'discard'")
+        .bind(reporter),
+      // 届けた文：言い換えたものは言い換えた文、それ以外（審査の導入前・未審査を含む）は原文
+      env.DB
+        .prepare(
+          `SELECT CASE WHEN review_verdict = 'summary' THEN review_summary ELSE message END AS text
+             FROM feedback
+            WHERE reporter = ?1 AND id < ?2 AND (review_verdict IS NULL OR review_verdict <> 'discard')
+            ORDER BY id DESC LIMIT ?3`,
+        )
+        .bind(reporter, id, DELIVERED_MAX),
+    ]);
+    if ((discards.results[0]?.n ?? 0) < FEEDBACK_WATCH_DISCARDS) return null;
+    return { delivered: delivered.results.flatMap((row) => (row.text ? [row.text] : [])) };
+  } catch (e) {
+    console.error("feedback watch lookup failed:", e);
+    return null;
+  }
+}
 
 // 意見を審査して、結果に応じて通知する。鍵が無ければ審査せず原文を通知する。
+// 通知しない投稿も含めて、原文は消さずに残す
 export async function reviewAndNotify(
   env: Env,
   id: number,
   message: string,
   modes: string | null,
   summary: string,
+  reporter: string | null = null,
 ): Promise<void> {
   if (!env.ANTHROPIC_API_KEY) {
     await notifyDiscord(env, message, modes, summary);
     return;
   }
-  const review = await reviewFeedback(message, env.ANTHROPIC_API_KEY);
+  const watch = await loadReviewWatch(env, id, reporter);
+  const review = await reviewFeedback(message, env.ANTHROPIC_API_KEY, watch);
   // 保存より先に通知する（D1 が止まっても通知を巻き込まないため）
   if (review.verdict === "summary") {
-    await notifyDiscord(env, review.summary, modes, summary, `将棋Web フィードバック（AI要約 #${id}）`);
+    await notifyDiscord(env, review.summary, modes, summary, `将棋Web フィードバック（AI言い換え #${id}）`);
   } else if (review.verdict === "unreviewed") {
     await notifyDiscord(env, message, modes, summary, "将棋Web フィードバック（未審査）");
   } else if (review.verdict === "pass") {
     await notifyDiscord(env, message, modes, summary);
   }
   try {
-    await env.DB.batch([
-      env.DB
-        .prepare("UPDATE feedback SET review_verdict = ?1, review_reason = ?2, review_summary = ?3 WHERE id = ?4")
-        .bind(review.verdict, review.reason, review.summary, id),
-      env.DB
-        .prepare("DELETE FROM feedback WHERE review_verdict = 'discard' AND created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?1)")
-        .bind(`-${FEEDBACK_DISCARD_KEEP_DAYS} days`),
-    ]);
+    await env.DB
+      .prepare("UPDATE feedback SET review_verdict = ?1, review_reason = ?2, review_summary = ?3 WHERE id = ?4")
+      .bind(review.verdict, review.reason, review.summary, id)
+      .run();
   } catch (e) {
     console.error("feedback review save failed:", e);
   }

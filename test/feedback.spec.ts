@@ -136,6 +136,21 @@ describe("POST /api/feedback", () => {
     expect(results[0].meta).toHaveLength(4000);
   });
 
+  it("stores the reporter id in its own column, and only when it is well-formed", async () => {
+    await postFeedback({ message: "IDつき", context: { reporter: "a1b2c3d4", mode: "ai" } });
+    await postFeedback({ message: "形の違うID", context: { reporter: "A1B2C3D4XYZ" } });
+    await postFeedback({ message: "IDなし" });
+
+    const { results } = await env.DB.prepare(
+      "SELECT message, reporter FROM feedback ORDER BY id",
+    ).all<{ message: string; reporter: string | null }>();
+    expect(results).toEqual([
+      { message: "IDつき", reporter: "a1b2c3d4" },
+      { message: "形の違うID", reporter: null },
+      { message: "IDなし", reporter: null },
+    ]);
+  });
+
   it("rejects a missing message", async () => {
     const { res, json } = await postFeedback({});
     expect(res.status).toBe(400);
