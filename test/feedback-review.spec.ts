@@ -194,7 +194,7 @@ describe("reviewAndNotify for a reporter with stopped posts", () => {
     vi.unstubAllGlobals();
   });
 
-  it("sends what was delivered to the operator before, once two posts have been stopped", async () => {
+  it("sends the original text of what was delivered before, once two posts have been stopped", async () => {
     await insertPost("架空の苦情の原文", { reporter: WATCHED, verdict: "pass" });
     await insertPost("架空の罵倒まじりの原文", { reporter: WATCHED, verdict: "summary", summary: "架空の要約" });
     await insertPost("架空の審査導入前の原文", { reporter: WATCHED });
@@ -208,9 +208,10 @@ describe("reviewAndNotify for a reporter with stopped posts", () => {
     // 今の投稿は審査する意見として1回だけ（前に届けた文に入れると、自分の繰り返しとして止まる）
     expect(sent.split("架空の新しい投稿")).toHaveLength(2);
     expect(sent).toContain("架空の苦情の原文");
-    expect(sent).toContain("架空の要約");
+    // 要約して届けたものも、審査には原文で渡す
+    expect(sent).toContain("架空の罵倒まじりの原文");
+    expect(sent).not.toContain("架空の要約");
     expect(sent).toContain("架空の審査導入前の原文");
-    expect(sent).not.toContain("架空の罵倒まじりの原文");
     expect(sent).not.toContain("架空の止めた投稿");
     expect(sent).not.toContain("架空の別の人の投稿");
     expect(sent).not.toContain(WATCHED);

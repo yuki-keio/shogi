@@ -831,10 +831,10 @@ async function loadReviewWatch(env: Env, id: number, reporter: string | null): P
       env.DB
         .prepare("SELECT count(*) AS n FROM feedback WHERE reporter = ?1 AND review_verdict = 'discard'")
         .bind(reporter),
-      // 届けた文：要約したものは要約、それ以外（審査の導入前・未審査を含む）は原文
+      // 届けた意見は、要約して届けたものも原文で渡す（要約は運営者に見せるためのもので、審査は原文で正確に行う）
       env.DB
         .prepare(
-          `SELECT CASE WHEN review_verdict = 'summary' THEN review_summary ELSE message END AS text
+          `SELECT message AS text
              FROM feedback
             WHERE reporter = ?1 AND id < ?2 AND (review_verdict IS NULL OR review_verdict <> 'discard')
             ORDER BY id DESC LIMIT ?3`,
