@@ -831,7 +831,7 @@ async function loadReviewWatch(env: Env, id: number, reporter: string | null): P
       env.DB
         .prepare("SELECT count(*) AS n FROM feedback WHERE reporter = ?1 AND review_verdict = 'discard'")
         .bind(reporter),
-      // 届けた文：言い換えたものは言い換えた文、それ以外（審査の導入前・未審査を含む）は原文
+      // 届けた文：要約したものは要約、それ以外（審査の導入前・未審査を含む）は原文
       env.DB
         .prepare(
           `SELECT CASE WHEN review_verdict = 'summary' THEN review_summary ELSE message END AS text
@@ -867,7 +867,7 @@ export async function reviewAndNotify(
   const review = await reviewFeedback(message, env.ANTHROPIC_API_KEY, watch);
   // 保存より先に通知する（D1 が止まっても通知を巻き込まないため）
   if (review.verdict === "summary") {
-    await notifyDiscord(env, review.summary, modes, summary, `将棋Web フィードバック（AI言い換え #${id}）`);
+    await notifyDiscord(env, review.summary, modes, summary, `将棋Web フィードバック（AI要約 #${id}）`);
   } else if (review.verdict === "unreviewed") {
     await notifyDiscord(env, message, modes, summary, "将棋Web フィードバック（未審査）");
   } else if (review.verdict === "pass") {
