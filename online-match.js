@@ -2173,6 +2173,15 @@
                 room: msg.room_code,
             }
             : null;
+        // 入り直しの控えは、対局の画面に入る前（下の1.5秒）に離れても戻れるように、ここで残す
+        writeResume({
+            room: msg.room_code,
+            token: msg.token,
+            opponent: mm.opponent ? { key: mm.opponent.key, name: mm.opponent.name } : null,
+        });
+        // 招待URLで開いて招待を閉じたタブは URL に ?room= が残り、戻ったときに入り直しより先に古い招待が開く。
+        // だれかと対戦に入るので消す（部屋コードを URL に出すのではなく、取り除くだけ）
+        if (new URLSearchParams(location.search).has('room')) setUrlRoom(null);
         stopCountdown();
         stopTsumeChallenge({ dim: true }); // 見出しを薄くして視線を外させる（設計書 §13）
         setPhase('found'); // body は online-seeking のまま（盤を見せ続ける）
@@ -2193,11 +2202,6 @@
         onlineState.token = msg.token;
         onlineState.roomCode = msg.room_code;
         onlineState.side = msg.yourSide === 'gote' ? GOTE : SENTE; // 盤の向きの初期値。state到着後に確定
-        writeResume({
-            room: msg.room_code,
-            token: msg.token,
-            opponent: mm.opponent ? { key: mm.opponent.key, name: mm.opponent.name } : null,
-        });
         onlineConnectWs(); // 接続 → サーバーが state を push → applyOnlineMatch が走る
         watchGameStart();
     }
