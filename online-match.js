@@ -683,6 +683,7 @@
         mm.lastWaitSeconds = null;
         mm.opponent = null;
         closeBlockUi();
+        clearResume();
     };
 
     // ---- 画面離れの計測（だれかと対戦の対局記録） ----------------------------
@@ -2192,8 +2193,99 @@
         onlineState.token = msg.token;
         onlineState.roomCode = msg.room_code;
         onlineState.side = msg.yourSide === 'gote' ? GOTE : SENTE; // 盤の向きの初期値。state到着後に確定
+        writeResume({
+            room: msg.room_code,
+            token: msg.token,
+            opponent: mm.opponent ? { key: mm.opponent.key, name: mm.opponent.name } : null,
+        });
         onlineConnectWs(); // 接続 → サーバーが state を push → applyOnlineMatch が走る
         watchGameStart();
+    }
+
+    // ---- 入り直し --------------------------------------------------------------
+    // 広告を押すと、同じタブのまま広告主のページへ移る（日本の AdSense は新しいタブで開かない）。
+    // 戻るとページが読み込み直されるので、部屋と座席の鍵をこのタブの sessionStorage に残しておき、
+    // 開き直したときに続いている対局へ入り直す。再読み込みも同じ道を通る。
+    // 別のタブには持ち越さない（同じ席を2つの画面で取り合わせない）。部屋コードはURLに出さない（§6.1）
+    const RESUME_KEY = 'shogi_online_resume';
+
+    function readResume() {
+        try { return JSON.parse(sessionStorage.getItem(RESUME_KEY) || 'null'); } catch (_) { return null; }
+    }
+
+    function writeResume(entry) {
+        try { sessionStorage.setItem(RESUME_KEY, JSON.stringify(entry)); } catch (_) { /* 残せなければ入り直せないだけ */ }
+    }
+
+    function clearResume() {
+        try { sessionStorage.removeItem(RESUME_KEY); } catch (_) { /* ignore */ }
+    }
+
+    async function resumeGame() {
+        const entry = readResume();
+        if (!entry || typeof entry.room !== 'string' || typeof entry.token !== 'string') return;
+        if (new URLSearchParams(location.search).has('room')) return; // 招待URLで開いたときはそちらに任せる
+        const epoch = onlineState.roomEpoch;
+        // 返事を待つ間は招待URLから参加するときと同じ「接続中…」にする。ロビーとして描くと、
+        // 一度だけ出す名前の案内がこの一瞬に出たことになり、対局後のロビーで出なくなる
+        onlineState.joining = true;
+        updateOnlineUiState();
+        let res = null;
+        try {
+            const response = await fetch(`${ONLINE_API_BASE}/rooms/${encodeURIComponent(entry.room)}/state`, {
+                headers: { Authorization: 'Bearer ' + entry.token },
+            });
+            res = await response.json();
+        } catch (_) {
+            // 届かなかっただけなら控えは残す（次に開いたときに入り直せる）
+        } finally {
+            onlineState.joining = false;
+        }
+        // 返事を待つ間に、ロビーから別の対局を始めていたら入らない
+        const stillLobby = onlineState.roomEpoch === epoch && !onlineState.roomCode && mm.phase === 'lobby';
+        if (!stillLobby || !res?.ok || !res.match) {
+            // 部屋が無い・席が違う・鍵が無効なら消す。サーバーの一時的な失敗（500・429）なら残し、次に開いたときに入り直す
+            if (stillLobby && ['not_found', 'forbidden', 'unauthorized'].includes(res?.error?.code)) clearResume();
+            updateOnlineUiState();
+            return;
+        }
+        onlineState.token = entry.token;
+        onlineState.roomCode = entry.room;
+        mm.matchedFromQueue = true;
+        const opponent = entry.opponent;
+        mm.opponent = opponent && typeof opponent.key === 'string' && BLOCK_KEY_PATTERN.test(opponent.key)
+            ? { key: opponent.key, name: typeof opponent.name === 'string' ? opponent.name : '', room: entry.room }
+            : null;
+        // 対局の成立は最初に組まれたときに数え、「対戦開始」もそのとき出している。入り直しで繰り返さない
+        onlineState.matchFoundTracked = true;
+        onlineState.matchStartShown = true;
+        setPhase('game');
+        // 離れている間に終わっていたら、ここで結果画面が出る（onGameOver が控えを消す）
+        applyOnlineMatch(res.match, {
+            source: 'resume',
+            roomEpoch: epoch,
+            expectedRoomCode: entry.room,
+            disconnect: res.disconnect || null,
+            yourSide: res.yourSide || null,
+        });
+        if (res.match.game_over) return;
+        countResumedTurnAsAway(res.match);
+        onlineConnectWs();
+    }
+
+    // 入り直した手番は、手番の始まりから画面を離れていたものとして数える（だれかと対戦の対局記録用）。
+    // 数えないと、別のタブを見て戻ってから読み込み直すだけで「画面を離れなかった手」になる。
+    // 離れた時刻は、離れる瞬間（pagehide）に sessionStorage へ書いても残らないことがある（Playwright の WebKit で実測）ので使わない
+    function countResumedTurnAsAway(match) {
+        const deadline = Date.parse(match.turn_deadline);
+        // 1手ごとの持ち時間では「締め切り − 持ち時間」が手番の始まり（サーバーの時刻なので端末の時刻へ直す）
+        const turnStart = Number.isFinite(deadline)
+            ? deadline - (match.tc_seconds || 0) * 1000 - onlineState.serverSkewMs
+            : Date.now();
+        away.count = 1;
+        away.ms = 0;
+        away.since = Math.min(turnStart, Date.now()); // 初手は始まりが少し先にある（開始の猶予）
+        if (!document.hidden && document.hasFocus()) markBack();
     }
 
     // 対局 state が適用されたら待機表示を畳む。つながらないままならロビーへ戻す
@@ -2249,7 +2341,7 @@
     // ---- ブロック ------------------------------------------------------------
     // 相手の名前の横の「︙」→「この相手をブロック」→ 確認。一覧の保存は shogi.js（設定から解除できるように）。
     // 相手の符号は組まれた知らせ（matched）でだけ届く。COM戦・チュートリアルも match_type は 'matchmaking' なので、
-    // 種類ではなく符号の有無で見分ける。だれかと対戦の対局は再読み込みで戻らないので、知らせで受け取れば足りる
+    // 種類ではなく符号の有無で見分ける。再読み込みなどで入り直したときは、入り直しの控えに残した符号を使う
 
     matchmakingBridge.opponentBlockState = () => {
         const target = mm.opponent;
@@ -2408,6 +2500,7 @@
 
     matchmakingBridge.onGameOver = (match) => {
         closeBlockUi(); // 開いたまま終局したら、結果画面の上に残さない
+        clearResume(); // 終わった対局には入り直さない
         markNameGameFinished();
         mm.lastMatchType = match && match.match_type === 'matchmaking' ? 'matchmaking' : 'invite';
         // 対局が終わった直後だけ実力値を取り直す（30秒ごとのポーリングには乗せない）
@@ -2456,6 +2549,7 @@
         refreshGateUi();
         if (els.cta) {
             els.cta.addEventListener('click', () => {
+                if (onlineState.joining) return; // 続いている対局へ入り直している途中（resumeGame）
                 if (!isMatchmakingUnlocked()) {
                     showGateGuide();
                     return;
@@ -2474,13 +2568,14 @@
                 track('rank_visibility', { hidden: 1, from: 'card' });
             });
         }
-        if (els.tutorial) els.tutorial.addEventListener('click', () => { startTutorial(); });
+        if (els.tutorial) els.tutorial.addEventListener('click', () => { if (!onlineState.joining) startTutorial(); });
         ['player-menu-sente', 'player-menu-gote'].forEach((id) => {
             const button = document.getElementById(id);
             if (button) button.addEventListener('click', () => openBlockMenu(button));
         });
         if (els.seekCancel) els.seekCancel.addEventListener('click', cancelSeek);
         document.addEventListener('visibilitychange', handleVisibilityRequeue);
+        resumeGame();
         refreshStats();
         mm.statsTimer = setInterval(() => {
             if (mm.phase === 'lobby' && document.visibilityState === 'visible') refreshStats();
