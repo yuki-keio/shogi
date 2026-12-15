@@ -7060,6 +7060,14 @@ function clearLocalStorage() {
 // アンカー広告はスマホが画面の上、PCが画面の下に出るので、どちらの端も測れるようにしてある。
 
 /**
+ * アンカー広告が外側へ出す「^」のつまみ（たたむボタン。上の広告なら下、下の広告なら上に25px）のうち、足す分。
+ * つまみは閉じた shadow root の中に描かれて測れないので定数。
+ * モーダルとバーはどれも広告との間に12px以上空けているので、その差だけ足してつまみのすぐ下（上）から出す。
+ * インストールの案内の帯だけは広告に接して出るので、残りの11pxは帯の内側の余白に掛かる。
+ */
+const AD_HANDLE_EXTRA = 14;
+
+/**
  * 画面の端（上または下）を覆っているものの高さ。無ければ 0。
  *
  * 広告のアンカーは <html> 直下に置かれ、スマホでは画面の上、PCでは幅440pxほどの帯として
@@ -7090,7 +7098,9 @@ function screenBandHeight(bar, edge) {
                 if (position !== 'fixed' && position !== 'sticky') continue;
                 // 反対側にも掛かっているものは端の帯ではなく全画面の覆い。数えない
                 const rect = node.getBoundingClientRect();
-                const size = atTop ? rect.bottom : viewHeight - rect.top;
+                // アンカー広告は、たたんだときや出入りの途中も広げたときの大きさで数える（開いている間に戻されても重ならない）
+                const size = node.hasAttribute('data-anchor-status') ? rect.height + AD_HANDLE_EXTRA
+                    : atTop ? rect.bottom : viewHeight - rect.top;
                 const onlyThisEdge = atTop ? rect.bottom < viewHeight / 2 : rect.top > viewHeight / 2;
                 if (onlyThisEdge && size > band) band = size;
                 break;
