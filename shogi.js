@@ -7081,8 +7081,9 @@ const AD_HANDLE_EXTRA = 14;
  *
  * @param {Element} bar 自分自身は数えない
  * @param {'top'|'bottom'} edge 見る側
+ * @param {boolean} [keepCollapsed] たたまれたアンカー広告も広げたときの大きさで数える
  */
-function screenBandHeight(bar, edge) {
+function screenBandHeight(bar, edge, keepCollapsed = false) {
     const viewHeight = window.innerHeight;
     if (!viewHeight || !document.elementsFromPoint) return 0;
 
@@ -7098,9 +7099,11 @@ function screenBandHeight(bar, edge) {
                 if (position !== 'fixed' && position !== 'sticky') continue;
                 // 反対側にも掛かっているものは端の帯ではなく全画面の覆い。数えない
                 const rect = node.getBoundingClientRect();
-                // アンカー広告は、たたんだときや出入りの途中も広げたときの大きさで数える（開いている間に戻されても重ならない）
-                const size = node.hasAttribute('data-anchor-status') ? rect.height + AD_HANDLE_EXTRA
-                    : atTop ? rect.bottom : viewHeight - rect.top;
+                // アンカー広告は出入りの途中も広げたときの大きさで数える。たたまれている間は、残っている部分と
+                // つまみの分だけ空ける（モーダルは keepCollapsed で広げたときの大きさのまま。開いている間に戻されても重ならない）
+                const anchor = node.getAttribute('data-anchor-status');
+                const size = anchor && (keepCollapsed || anchor !== 'dismissed') ? rect.height + AD_HANDLE_EXTRA
+                    : (atTop ? rect.bottom : viewHeight - rect.top) + (anchor ? AD_HANDLE_EXTRA : 0);
                 const onlyThisEdge = atTop ? rect.bottom < viewHeight / 2 : rect.top > viewHeight / 2;
                 if (onlyThisEdge && size > band) band = size;
                 break;
@@ -7137,8 +7140,8 @@ function watchBottomBand(bar) {
 
 /** 上下の帯の高さを --top-band / --bottom-band に入れる（スマホは上・PCは下に広告が出る） */
 function setScreenBandVars(element) {
-    element.style.setProperty('--top-band', `${Math.round(screenBandHeight(element, 'top'))}px`);
-    element.style.setProperty('--bottom-band', `${Math.round(screenBandHeight(element, 'bottom'))}px`);
+    element.style.setProperty('--top-band', `${Math.round(screenBandHeight(element, 'top', true))}px`);
+    element.style.setProperty('--bottom-band', `${Math.round(screenBandHeight(element, 'bottom', true))}px`);
 }
 
 /**
