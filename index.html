@@ -5,6 +5,58 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!--@@LEGACY_REDIRECT@@-->
     <!--@@HEAD_SEO@@-->
+    <!-- ハッシュ付きのJS/CSSが読み込めなかったときの復旧。デプロイの切り替わりの数十秒は、新しいページの読み込みが
+         古いバージョンに当たって 404 になることがある（Chrome はその 404 が1年 immutable だと開き直しても使い回す）。
+         再取得して（cache: "reload" でブラウザに残った 404 も上書きされる）、JS ならページを再読み込みし、CSS なら入れ直す。
+         CSS で再読み込みしないのは、遊び始めたあとに対局を壊さないため。後から足す qrcode などは defer が無いので対象外。
+         同じURLは1タブ1回まで（再読み込みを繰り返さない）。🔴 最初の <script src> より前に置くこと -->
+    <script>
+      (() => {
+        const failed = [];
+        let tries = 0;
+        let timer;
+        const hasScript = () => failed.some((el) => el.defer);
+        const retry = () =>
+          Promise.all(
+            failed.map((el) =>
+              fetch(el.src || el.href, { cache: "reload" }).then((r) => {
+                if (!r.ok) throw r.status;
+              }),
+            ),
+          ).then(
+            () => {
+              if (hasScript()) return location.reload();
+              failed.splice(0).forEach((el) => el.after(el.cloneNode()));
+            },
+            () => {
+              if (++tries < 4) timer = setTimeout(retry, 5000 * tries);
+              else if (hasScript()) location.reload();
+            },
+          );
+        addEventListener(
+          "error",
+          (e) => {
+            const el = e.target;
+            const url = el.src || el.href;
+            if (
+              !(el.defer || el.rel === "stylesheet") ||
+              !/\/[\w-]+\.[0-9a-f]{8}\.(js|css)$/.test(url)
+            )
+              return;
+            try {
+              if (sessionStorage["asset-retry:" + url]) return;
+              sessionStorage["asset-retry:" + url] = 1;
+            } catch {
+              return;
+            }
+            failed.push(el);
+            clearTimeout(timer);
+            timer = setTimeout(retry, 100);
+          },
+          true,
+        );
+      })();
+    </script>
     <!-- どちらも defer。shogi.js は DOMContentLoaded で起動するので順序と defer を変えないこと -->
     <script src="@@JS_SRC@@" defer></script>
     <!--@@TSUME_SCRIPT@@-->

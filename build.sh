@@ -74,8 +74,14 @@ minify_css() {
 		--outfile="$2" >/dev/null
 }
 
+# ハッシュ付きのファイルには、ワイルドカード（/shogi.*.js）ではなく今回の名前そのもので1年 immutable を付ける。
+# _headers は存在しないファイルの 404 にも付く（run_worker_first を配列で指定しているので、その 404 は Worker を通らない）。
+# ワイルドカードだと、デプロイの切り替わりの数十秒に新しいページが古いバージョンへ新しい名前のファイルを
+# 取りに行ったときの 404 まで1年保存され、Chrome は開き直しても再読み込みしても使い回す（その名前が変わるまで
+# 画面が動かない）。名前を指定すれば、ほかの名前の 404 は既定の max-age=0, must-revalidate になり、次に開いたときに再取得される。
+# ヒアドキュメントは名前を埋め込むためにクォートしていないので、中に $ や ` を書かないこと
 write_headers() {
-	cat >"${DIST_DIR}/_headers" <<'HEADERS'
+	cat >"${DIST_DIR}/_headers" <<HEADERS
 # AI対戦と将棋盤は no-cache（保存はするが毎回再検証）。304で済むうえ、
 # no-store と違って bfcache が効くのでブラウザバックが速い。
 # オンライン対戦は対局状態を持つので no-store のままにする。
@@ -133,22 +139,22 @@ write_headers() {
 /sitemap.xml
   Cache-Control: public, max-age=3600
 
-/shogi.*.js
+/${JS_BUNDLED}
   Cache-Control: public, max-age=31536000, immutable
 
 # 詰将棋のロジック。/tsume/ でだけ読み込む
-/shogi-tsume.*.js
+/${TSUME_JS_BUNDLED}
   Cache-Control: public, max-age=31536000, immutable
 
 # だれかと対戦のロジック。/online/ でだけ読み込む
-/online-match.*.js
+/${ONLINE_JS_BUNDLED}
   Cache-Control: public, max-age=31536000, immutable
 
 # 表示名のNG語フィルタ。/online/ でだけ読み込む
-/name-filter.*.js
+/${NAME_FILTER_BUNDLED}
   Cache-Control: public, max-age=31536000, immutable
 
-/style.*.css
+/${CSS_BUNDLED}
   Cache-Control: public, max-age=31536000, immutable
 
 /records/*
@@ -158,22 +164,22 @@ write_headers() {
 /waza/*
   Cache-Control: no-cache
 
-/records-store.*.js
+/${RECORDS_STORE_BUNDLED}
   Cache-Control: public, max-age=31536000, immutable
 
-/records-page.*.js
+/${RECORDS_PAGE_BUNDLED}
   Cache-Control: public, max-age=31536000, immutable
 
-/ai-worker.*.js
+/${AI_WORKER_BUNDLED}
   Cache-Control: public, max-age=31536000, immutable
 
-/yaneuraou-worker.*.js
+/${YANEURAOU_WORKER_BUNDLED}
   Cache-Control: public, max-age=31536000, immutable
 
-/tsume-solver.*.js
+/${TSUME_SOLVER_BUNDLED}
   Cache-Control: public, max-age=31536000, immutable
 
-/qrcode.*.js
+/${QR_BUNDLED}
   Cache-Control: public, max-age=31536000, immutable
 
 /favicon.ico
@@ -452,6 +458,9 @@ assert_not_contains "$DIST_DIR/service-worker.js" "'/images/screenshot_" "先読
 assert_not_contains "$DIST_DIR/service-worker.js" "'/images/apple-touch-icon" "先読みリストから外した設計に戻すこと"
 
 write_headers
+# ハッシュ付きのファイルをワイルドカードで指定しないこと（write_headers の上のコメント参照）
+assert_not_contains "$DIST_DIR/_headers" ".*.js" "今回の名前で指定すること"
+assert_not_contains "$DIST_DIR/_headers" ".*.css" "今回の名前で指定すること"
 
 find "$DIST_DIR" -name '*.bak' -delete
 find "$DIST_DIR" -name '.DS_Store' -delete
