@@ -7,6 +7,7 @@ name: Daily tsume shogi
 # 起動するのは将棋Webの Worker の定期実行（src/worker/tsume_dispatch.ts）。
 # GitHub の予約実行は予定から数時間〜半日遅れて始まる日が多いため。
 # 下の schedule は Worker から起動できなかった日の予備で、その日の分が済んでいれば何もしない。
+# 半日以上遅れて翌日の 0:00〜4:00 に始まったときも何もしない（更新は毎朝4時と決めているため）。
 # 毎時0分は混むので外してある。
 #
 # 在庫が目標に届いても generate.ts は途中で帰らず、残り時間を質の上積みに使う。
@@ -40,9 +41,11 @@ permissions:
   actions: read
 
 jobs:
-  # 予約による起動（GitHub の schedule と Worker からの起動）は、日本時間のその日に
+  # 予約による起動（GitHub の schedule と Worker からの起動）は、日本時間のその日の 4:00 以降に
   # デプロイまで済んだ実行がもうあれば何もしない。在庫の異常で赤く終わった日もデプロイは済んでいるので、
-  # 実行の成否ではなくデプロイの手順の結果で見る。調べられなかったときは動かす（1日飛ばすよりよい）
+  # 実行の成否ではなくデプロイの手順の結果で見る。調べられなかったときは動かす（1日飛ばすよりよい）。
+  # 0:00〜4:00 に始まったときも何もしない。予備の予約実行は半日以上遅れて翌日のこの時間に来ることがあり、
+  # 動くと翌日の問題を4時より前に、対局の多い時間帯のデプロイで出してしまう。その日の分は4時の起動に任せる
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -55,7 +58,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          since="$(TZ=Asia/Tokyo date +%F)T00:00:00+09:00"
+          if [ "$(TZ=Asia/Tokyo date +%H)" -lt 4 ]; then
+            echo "4:00 JST より前なので何もしません（4時の起動に任せます）"
+            echo "done=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          since="$(TZ=Asia/Tokyo date +%F)T04:00:00+09:00"
           ids="$(gh run list -R "$GITHUB_REPOSITORY" --workflow tsume-daily.yml --status completed \
             --created ">=$since" --limit 20 --json databaseId \
             --jq ".[].databaseId | select(. != $GITHUB_RUN_ID)")" || ids=""
@@ -174,7 +182,7 @@ jobs:
       - name: Build static assets
         run: npm run build
 
-      # この手順の名前は上の check が「今日の分は済んだか」を見るのに使っている。変えるなら両方直す
+      # この手順の名前は上の check と x-daily-post.yml が「デプロイまで済んだか」を見るのに使っている。変えるなら全部直す
       - name: Deploy to Cloudflare Workers
         run: npx wrangler deploy
         env:

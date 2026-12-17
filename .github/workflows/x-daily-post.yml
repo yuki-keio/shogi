@@ -5,8 +5,7 @@ name: Daily X post
 # /tsume/post/<日付>.png を取ってきて Buffer に上げる（API キーに assets:write の権限が要る）。
 #
 # 日次ジョブが「在庫が心もとない」で赤く終わる日もデプロイは済んでいるので、失敗でも動かす。
-# デプロイ前に止まった日は今日の画像が無いので、ここも赤くなる（予約はしない）。
-# その日の分が済んでいて日次ジョブが何もしなかった回でも動くが、予約済みを見て何もせずに終わる。
+# 日次ジョブがデプロイしなかった回（その日の分が済んでいた・4:00 より前だった・デプロイの前に止まった）は予約しない。
 #
 # 手で動かすときは既定で下書き保存（投稿されない）。Buffer の設定を確かめるのに使う。
 on:
@@ -22,10 +21,36 @@ on:
 
 permissions:
   contents: read
+  # 日次ジョブがデプロイまで済ませたかを、その実行の手順の結果で見るため
+  actions: read
 
 jobs:
+  # 日次ジョブが何もせずに終わった回のあとで予約に進むと、4:00 より前はその日の画像がまだ無いので赤くなる。
+  # 手順の名前は tsume-daily.yml のデプロイの手順と同じにする。調べられなかったときは予約に進む
+  check:
+    if: ${{ github.event_name == 'workflow_run' && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      deployed: ${{ steps.run.outputs.deployed }}
+    steps:
+      - name: Check whether the daily job deployed
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          deployed="$(gh run view "$RUN_ID" -R "$GITHUB_REPOSITORY" --json jobs \
+            --jq '[.jobs[].steps[] | select(.name == "Deploy to Cloudflare Workers" and .conclusion == "success")] | length')" || deployed=1
+          if [ "${deployed:-1}" -gt 0 ]; then
+            echo "deployed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "日次ジョブはデプロイしていないので、予約しません"
+          fi
+
   schedule-post:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure' }}
+    needs: check
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.check.outputs.deployed == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
