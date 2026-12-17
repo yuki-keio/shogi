@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { FONT_CHARS, renderPostPng, renderPostSvg } from '../pages/tsume-post-image.mjs';
 import { POST_LEVEL, postImageAltText } from '../pages/tsume-post.mjs';
-import { buildPostText, postDueAt, problemUrl, xWeightedLength } from '../scripts/x/post-daily-tsume.mjs';
+import { buildPostInput, buildPostText, postDueAt, problemUrl, uploadImage, xWeightedLength } from '../scripts/x/post-daily-tsume.mjs';
 
 const DAILY_DIR = new URL('../tsume_data/daily/', import.meta.url);
 const days = readdirSync(DAILY_DIR)
@@ -111,4 +111,38 @@ test('代替テキストに盤の駒と持駒がすべて入る', () => {
         for (const cell of problem.render.cells) assert.ok(alt.includes(cell.label), `${problem.id}: ${cell.label}`);
         for (const entry of problem.render.hands.attacker) assert.ok(alt.includes(entry.label), `${problem.id}: ${entry.label}`);
     }
+});
+
+test('画像は Buffer に1回の要求で上げ、返ってきた asset の id を使う', async (t) => {
+    const sent = [];
+    t.mock.method(globalThis, 'fetch', async (url, init) => {
+        sent.push({ url, init });
+        return new Response(JSON.stringify({ id: 'asset-1', type: 'image', status: 'ready' }), { status: 201 });
+    });
+    const bytes = new Uint8Array([137, 80, 78, 71]);
+    assert.equal(await uploadImage('key', 'org-1', bytes, 'tsume-2026-12-18.png'), 'asset-1');
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].url, 'https://uploads.buffer.com/uploads');
+    const headers = sent[0].init.headers;
+    assert.equal(headers.Authorization, 'Bearer key');
+    assert.equal(headers['Tus-Resumable'], '1.0.0');
+    assert.equal(headers['Upload-Length'], '4');
+    const metadata = Object.fromEntries(headers['Upload-Metadata'].split(',').map(pair => {
+        const [key, value] = pair.split(' ');
+        return [key, Buffer.from(value, 'base64').toString()];
+    }));
+    assert.deepEqual(metadata, { filename: 'tsume-2026-12-18.png', organizationId: 'org-1' });
+    assert.equal(sent[0].init.body, bytes);
+});
+
+test('権限の無いキーで上げられなかったときは、理由が分かる文面で止まる', async (t) => {
+    t.mock.method(globalThis, 'fetch', async () => new Response('forbidden', { status: 403 }));
+    await assert.rejects(uploadImage('key', 'org-1', new Uint8Array([1]), 'a.png'), { status: 403, message: /assets:write/ });
+});
+
+test('投稿には上げた画像を asset の id で付ける', () => {
+    const input = buildPostInput({ text: '本文', dueAt: '2026-12-18T11:00:00.000Z', image: { id: 'asset-1' }, altText: '盤面', draft: false });
+    assert.deepEqual(input.assets, [{ image: { id: 'asset-1', metadata: { altText: '盤面' } } }]);
+    assert.equal('saveToDraft' in input, false);
+    assert.equal(buildPostInput({ text: '', dueAt: '', image: { id: 'a' }, altText: '', draft: true }).saveToDraft, true);
 });

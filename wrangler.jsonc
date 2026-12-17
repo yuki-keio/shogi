@@ -62,9 +62,10 @@
       "migrations_dir": "migrations-backup"
     }
   ],
-  // 定期実行は使っていない（triggers ごと消すと Cloudflare 側の予定が消えないので、空で残す）
+  // 毎日 4:00 JST（UTC 19:00）に詰将棋のジョブを GitHub で起動する（src/worker/index.ts の scheduled）。
+  // やめるときは triggers ごと消さずに "crons": [] にする（消すと Cloudflare 側の予定が残る）
   "triggers": {
-    "crons": []
+    "crons": ["0 19 * * *"]
   },
   "observability": {
     "enabled": true,

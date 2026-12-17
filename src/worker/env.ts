@@ -25,4 +25,7 @@ export interface Env {
   FAIRPLAY_CONFIG?: string;
   // 採点の Worker（web-shogi-fairplay）の Durable Object。手元やテストで動いていなければ呼べないだけ
   FAIRPLAY?: DurableObjectNamespace;
+  // 詰将棋の毎日のジョブを起動する GitHub のトークン（tsume_dispatch.ts）。Set via `wrangler secret put GITHUB_DISPATCH_TOKEN`.
+  // このリポジトリの Actions の書き込みだけを許したもの。Optional: when unset, the job runs only on GitHub's own schedule.
+  GITHUB_DISPATCH_TOKEN?: string;
 }

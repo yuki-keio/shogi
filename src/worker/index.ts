@@ -27,6 +27,7 @@ import type { HandicapBy, SidePref, TimeControlType } from "./protocol";
 import type { Move, Player } from "./shogi_engine";
 import { HANDICAPS } from "../shared/initial_position";
 import type { Handicap } from "../shared/initial_position";
+import { dispatchTsumeDaily } from "./tsume_dispatch";
 
 export { MatchRoom } from "./match_room";
 export { Matchmaker } from "./matchmaker";
@@ -982,5 +983,24 @@ export default {
       }
     }
     return env.ASSETS.fetch(request);
+  },
+
+  // 定期実行は詰将棋のジョブの起動だけ（wrangler.jsonc の triggers）。予定を足すときは controller.cron で振り分ける
+  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    if (!env.GITHUB_DISPATCH_TOKEN) {
+      console.log("tsume dispatch skipped: GITHUB_DISPATCH_TOKEN is not set");
+      return;
+    }
+    const failure = await dispatchTsumeDaily(env.GITHUB_DISPATCH_TOKEN);
+    if (failure === null) return;
+    console.error("tsume dispatch failed:", failure);
+    // 起動できないと GitHub の予約実行（半日ほど遅れる）だけに戻り、それだけでは誰も気付かないので知らせる
+    await notifyDiscord(
+      env,
+      `詰将棋の毎日のジョブを起動できませんでした。GitHub の予約実行で遅れて動きます。\n${failure}`,
+      null,
+      "",
+      "将棋Web 詰将棋のジョブの起動に失敗",
+    );
   },
 } satisfies ExportedHandler<Env>;

@@ -5,7 +5,8 @@
 // 公式Xに「今日の一問」（詰将棋）を予約する。投稿そのものは Buffer（無料プラン）が行う。
 //
 // 毎朝の詰将棋のデプロイが終わったあと、GitHub Actions（x-daily-post.yml）から動く。
-// 画像はそのデプロイで配信された postImagePath() の PNG で、Buffer が投稿の時刻に取りに来る。
+// 画像はそのデプロイで配信された postImagePath() の PNG を取ってきて、Buffer に上げてから付ける
+// （Buffer は画像をURLで渡す方式を 2027-04-14 に廃止する）。
 // 依存パッケージは使わない（Actions で npm ci を待たずに動かすため）。
 //
 //   node scripts/x/post-daily-tsume.mjs            # 今日の POST_HOUR_JST 時に予約する
@@ -13,7 +14,9 @@
 //   node scripts/x/post-daily-tsume.mjs --dry-run  # Buffer には送らず、送る内容を表示するだけ
 //
 // 環境変数:
-//   BUFFER_API_KEY     Buffer の設定 → API で発行したキー。無ければ何もせずに終わる
+//   BUFFER_API_KEY     Buffer の設定 → API で発行したキー。無ければ何もせずに終わる。
+//                      画像を上げるので assets:write の権限が要る（2026-12-03 より前に作ったキーには無い）。
+//                      無いキーのときは URL で渡して予約したうえで、ジョブを赤くして作り直しを促す
 //   BUFFER_CHANNEL_ID  省略可。省略すると、Buffer につないだ X のアカウントが1つならそれを使う
 
 import { readFileSync } from "node:fs";
@@ -26,6 +29,7 @@ export const ORIGIN = "https://shogi.yuki-lab.com";
 /** 投稿する時刻（日本時間）。夜は X を見る人がいちばん多く、腰を据えて考えてもらいやすい */
 export const POST_HOUR_JST = 20;
 const BUFFER_API = "https://api.buffer.com";
+const BUFFER_UPLOADS = "https://uploads.buffer.com/uploads";
 /** 無料アカウントの上限（全角140字 = 280）。URL は長さによらず23と数えられる */
 const X_TEXT_LIMIT = 280;
 
@@ -160,15 +164,63 @@ async function alreadyScheduled(apiKey, channel, date) {
   }
 }
 
-/** デプロイ直後は反映を待つことがあるので、少し間を置いて数回見る */
-async function waitForImage(url) {
+/** デプロイ直後は反映を待つことがあるので、少し間を置いて数回見る。中身（PNG）を返す */
+async function fetchImage(url) {
   for (let attempt = 1; attempt <= 5; attempt++) {
-    const response = await fetch(url, { method: "HEAD" }).catch(() => null);
-    if (response?.ok && response.headers.get("content-type")?.startsWith("image/png")) return;
+    const response = await fetch(url).catch(() => null);
+    if (response?.ok && response.headers.get("content-type")?.startsWith("image/png")) {
+      return new Uint8Array(await response.arrayBuffer());
+    }
     console.log(`画像がまだ見えません（${attempt}回目: ${response?.status ?? "接続失敗"}）`);
     if (attempt < 5) await new Promise((resolve) => setTimeout(resolve, 30_000));
   }
   throw new Error(`画像が配信されていません: ${url}（今日のデプロイが終わっているか確認してください）`);
+}
+
+/**
+ * 画像を Buffer に上げて、投稿に付けるための asset の id を返す。
+ * 1回の要求で送り切る tus の形（100MB まで）。上げたまま7日付けないと Buffer が消す
+ */
+export async function uploadImage(apiKey, organizationId, bytes, filename) {
+  const base64 = (text) => Buffer.from(text).toString("base64");
+  const response = await fetch(BUFFER_UPLOADS, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Tus-Resumable": "1.0.0",
+      "Content-Type": "application/offset+octet-stream",
+      "Upload-Length": String(bytes.byteLength),
+      "Upload-Metadata": `filename ${base64(filename)},organizationId ${base64(organizationId)}`,
+    },
+    body: bytes,
+  });
+  const body = await response.text();
+  if (!response.ok) {
+    const hint = response.status === 403 ? "（API キーに assets:write の権限が無いと 403 になります）" : "";
+    const error = new Error(`Buffer に画像を上げられませんでした: HTTP ${response.status} ${body.slice(0, 300)}${hint}`);
+    error.status = response.status;
+    throw error;
+  }
+  const asset = JSON.parse(body);
+  if (!asset.id || asset.status !== "ready") {
+    throw new Error(`Buffer に上げた画像が使える状態になっていません: ${body.slice(0, 300)}`);
+  }
+  return asset.id;
+}
+
+/**
+ * createPost に渡す内容。image は上げたあとの { id }。
+ * 古いキーのときだけ { url } で渡す（Buffer がこの形を消す 2027-04-14 までの間に合わせ）
+ */
+export function buildPostInput({ text, dueAt, image, altText, draft }) {
+  return {
+    text,
+    schedulingType: "automatic",
+    mode: "customScheduled",
+    dueAt,
+    assets: [{ image: { ...image, metadata: { altText } } }],
+    ...(draft ? { saveToDraft: true } : {}),
+  };
 }
 
 async function main() {
@@ -191,17 +243,11 @@ async function main() {
   if (tooLate && (draft || dryRun)) dueAt = postDueAt(date, 1);
 
   const imageUrl = `${ORIGIN}${postImagePath(date)}`;
-  const input = {
-    text,
-    schedulingType: "automatic",
-    mode: "customScheduled",
-    dueAt,
-    assets: [{ image: { url: imageUrl, metadata: { altText: postImageAltText(problem) } } }],
-    ...(draft ? { saveToDraft: true } : {}),
-  };
+  const altText = postImageAltText(problem);
 
   if (dryRun) {
-    console.log(JSON.stringify({ ...input, weightedLength: length }, null, 2));
+    const input = buildPostInput({ text, dueAt, image: { id: "（上げたあとの id）" }, altText, draft });
+    console.log(JSON.stringify({ ...input, imageUrl, weightedLength: length }, null, 2));
     if (tooLate && !draft) console.log(`（投稿時刻の${POST_HOUR_JST}時を過ぎているので、実際には予約しません）`);
     return;
   }
@@ -216,15 +262,25 @@ async function main() {
     return;
   }
 
-  await waitForImage(imageUrl);
   const channel = await findChannel(apiKey, process.env.BUFFER_CHANNEL_ID || "");
   if (!draft && (await alreadyScheduled(apiKey, channel, date))) {
     console.log(`${date} の分はもう予約されています`);
     return;
   }
 
-  // Buffer は予約を受けるときに画像を取りに来るが、取りに来る先の配信拠点は waitForImage で見た拠点と
-  // 別のことがある。デプロイ直後はその拠点がまだ前の版のままで 404 になり、予約を断られる
+  const bytes = await fetchImage(imageUrl);
+  let image;
+  let keyLacksUpload = false;
+  try {
+    image = { id: await uploadImage(apiKey, channel.organizationId, bytes, `tsume-${date}.png`) };
+  } catch (error) {
+    if (error.status !== 403) throw error;
+    keyLacksUpload = true;
+    image = { url: imageUrl };
+  }
+
+  // URL で渡すと Buffer が予約を受けるときに画像を取りに来るが、その配信拠点はここで見た拠点と
+  // 別のことがある。デプロイ直後はまだ前の版のままで 404 になり、予約を断られる
   // （2026-10-16 実測: デプロイの15秒後）。断られた予約は作られないので、間を置いて送り直す
   for (let attempt = 1; ; attempt++) {
     const data = await buffer(
@@ -235,19 +291,28 @@ async function main() {
           ... on MutationError { message }
         }
       }`,
-      { input: { ...input, channelId: channel.id } },
+      { input: { ...buildPostInput({ text, dueAt, image, altText, draft }), channelId: channel.id } },
     );
     const result = data.createPost;
     if (result?.post) {
       console.log(
         `${draft ? "下書きに保存しました" : "予約しました"}: ${channel.name} / ${result.post.dueAt} / id=${result.post.id}`,
       );
-      return;
+      break;
     }
     const message = result?.message ?? JSON.stringify(result);
-    if (attempt >= 5 || !/image/i.test(message)) throw new Error(`予約できませんでした: ${message}`);
+    if (!image.url || attempt >= 5 || !/image/i.test(message)) throw new Error(`予約できませんでした: ${message}`);
     console.log(`Buffer が画像を読めませんでした（${attempt}回目: ${message}）。1分後に送り直します`);
     await new Promise((resolve) => setTimeout(resolve, 60_000));
+  }
+
+  if (keyLacksUpload) {
+    // 予約はできたが、このままだと URL で渡す形が消える 2027-04-14 から予約できなくなる
+    console.log(
+      "::error::BUFFER_API_KEY に assets:write の権限がありません。今日は画像を URL で渡して予約しましたが、" +
+        "Buffer が 2027-04-14 にこの形を廃止します。Buffer の設定 → API でキーを作り直して、GitHub の Secrets に登録し直してください",
+    );
+    process.exitCode = 1;
   }
 }
 

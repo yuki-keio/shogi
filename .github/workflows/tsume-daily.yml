@@ -1,14 +1,19 @@
 name: Daily tsume shogi
 
-# 毎日 JST 4:00（= UTC 19:00）に、詰将棋の在庫を補充してデプロイし直す。
+# 毎日 4:00 JST に、詰将棋の在庫を補充してデプロイし直す。
 # 当日の7問はビルド時にHTMLへ焼き込んでいるので、在庫の補充が無い日も
 # 「今日の問題」を出すためにデプロイまで必ず走らせる。
+#
+# 起動するのは将棋Webの Worker の定期実行（src/worker/tsume_dispatch.ts）。
+# GitHub の予約実行は予定から数時間〜半日遅れて始まる日が多いため。
+# 下の schedule は Worker から起動できなかった日の予備で、その日の分が済んでいれば何もしない。
+# 毎時0分は混むので外してある。
 #
 # 在庫が目標に届いても generate.ts は途中で帰らず、残り時間を質の上積みに使う。
 # つまりこのジョブは毎晩 minutes 分をまるごと使い切る（理由は generate.ts の冒頭）。
 on:
   schedule:
-    - cron: "0 19 * * *"
+    - cron: "23 20 * * *"
   workflow_dispatch:
     inputs:
       minutes:
@@ -17,6 +22,10 @@ on:
       want:
         description: "作りたい在庫数（初回に30日分そろえるなら 1:30,3:30,5:30,7:30,9:30,11:30,13:30。空なら既定の15日分）"
         default: ""
+      skip_if_done:
+        description: "その日の分が済んでいれば何もしない（Worker からの毎日の起動が付ける）"
+        type: boolean
+        default: false
 
 # 通常の push デプロイと同時に走るとデプロイが競合するので直列化する
 concurrency:
@@ -27,9 +36,44 @@ permissions:
   # 在庫JSONをコミットするので write が要る。
   # GITHUB_TOKEN による push は他のワークフローを起動しないため、二重デプロイにはならない。
   contents: write
+  # その日の分が済んでいるかを、このワークフローの実行の一覧で見るため
+  actions: read
 
 jobs:
+  # 予約による起動（GitHub の schedule と Worker からの起動）は、日本時間のその日に
+  # デプロイまで済んだ実行がもうあれば何もしない。在庫の異常で赤く終わった日もデプロイは済んでいるので、
+  # 実行の成否ではなくデプロイの手順の結果で見る。調べられなかったときは動かす（1日飛ばすよりよい）
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      done: ${{ steps.today.outputs.done }}
+    steps:
+      - name: Check whether today's deploy has finished
+        id: today
+        if: github.event_name == 'schedule' || github.event.inputs.skip_if_done == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          since="$(TZ=Asia/Tokyo date +%F)T00:00:00+09:00"
+          ids="$(gh run list -R "$GITHUB_REPOSITORY" --workflow tsume-daily.yml --status completed \
+            --created ">=$since" --limit 20 --json databaseId \
+            --jq ".[].databaseId | select(. != $GITHUB_RUN_ID)")" || ids=""
+          for id in $ids; do
+            deployed="$(gh run view "$id" -R "$GITHUB_REPOSITORY" --json jobs \
+              --jq '[.jobs[].steps[] | select(.name == "Deploy to Cloudflare Workers" and .conclusion == "success")] | length')" || deployed=0
+            if [ "${deployed:-0}" -gt 0 ]; then
+              echo "$since 以降の実行 $id でデプロイ済みなので、今回は何もしません"
+              echo "done=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "$since 以降にデプロイまで済んだ実行はありません"
+
   replenish-and-deploy:
+    needs: check
+    # check が落ちても動かす（1日飛ばすよりよい）
+    if: ${{ !cancelled() && needs.check.outputs.done != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
 
@@ -130,6 +174,7 @@ jobs:
       - name: Build static assets
         run: npm run build
 
+      # この手順の名前は上の check が「今日の分は済んだか」を見るのに使っている。変えるなら両方直す
       - name: Deploy to Cloudflare Workers
         run: npx wrangler deploy
         env:

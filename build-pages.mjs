@@ -402,8 +402,8 @@ if (tsume) {
   writeFileSync(join(outDir, "tsume", "challenge.json"), JSON.stringify(challenge));
   console.log(`Generated: ${join(outDir, "tsume", "challenge.json")} (${challenge.length}問)`);
 
-  // 公式Xの「今日の一問」の画像。投稿の時刻に Buffer がこのURLへ取りに来るので、
-  // どのデプロイにも当日ぶんを入れておく（予約は scripts/x/ が毎朝のデプロイ後に行う）。
+  // 公式Xの「今日の一問」の画像。予約のときに scripts/x/ がこのURLから取って Buffer に上げるので、
+  // どのデプロイにも当日ぶんを入れておく（予約は毎朝のデプロイ後に行う）。
   // 失敗してもサイトのデプロイは止めない。画像が無ければ予約の側が赤く止まるので気付ける
   const postProblem = tsumeDay.problems.find((problem) => problem.level === POST_LEVEL);
   if (postProblem) {
