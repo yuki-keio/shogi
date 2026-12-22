@@ -14,11 +14,15 @@ export interface Env {
   BACKUP: D1Database;
   // Set via `wrangler secret put TOKEN_SECRET` (local: .dev.vars).
   TOKEN_SECRET: string;
-  // Set via `wrangler secret put DISCORD_WEBHOOK_URL` (local: .dev.vars).
+  // フィードバックが届いたことを知らせる先（送るのはサイト名と投稿の番号だけ）。
+  // Set via `wrangler secret put FEEDBACK_ORCA_WEBHOOK_URL`. .dev.vars には書かない（手元の送信で本物に届くため）。
   // Optional: when unset, feedback is stored in D1 but no notification is sent.
+  FEEDBACK_ORCA_WEBHOOK_URL?: string;
+  // 詰将棋の毎日のジョブを起動できなかったときの通知先。
+  // Set via `wrangler secret put DISCORD_WEBHOOK_URL` (local: .dev.vars).
+  // Optional: when unset, no alert is sent.
   DISCORD_WEBHOOK_URL?: string;
-  // Set via `wrangler secret put ANTHROPIC_API_KEY` (local: .dev.vars).
-  // Optional: when unset, feedback is not reviewed and every post is notified as is.
+  // フィードバックの審査に使っていた鍵。今は読んでいない
   ANTHROPIC_API_KEY?: string;
   // ソフト指しの自動制限の線と基準（JSON。fairplay.ts）。Set via `wrangler secret put FAIRPLAY_CONFIG`.
   // Optional: when unset, nobody becomes a candidate or is restricted.

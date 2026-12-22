@@ -33,6 +33,8 @@ export default defineWorkersConfig(async () => {
               // Empty = notification skipped; keeps `npm test` from posting to
               // the real Discord channel when .dev.vars has the webhook URL.
               DISCORD_WEBHOOK_URL: "",
+              // Same for the real feedback webhook.
+              FEEDBACK_ORCA_WEBHOOK_URL: "",
               // Same for the real Claude API.
               ANTHROPIC_API_KEY: "",
               FAIRPLAY_CONFIG: fairplayConfig,

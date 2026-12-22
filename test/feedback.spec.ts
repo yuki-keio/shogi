@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-// POST /api/feedback: validation, honeypot, rate limiting, D1 persistence.
+// POST /api/feedback: validation, honeypot, rate limiting, D1 persistence, notification.
 
-import { env, SELF } from "cloudflare:test";
-import { beforeEach, describe, expect, it } from "vitest";
-import { summarizeFeedbackMeta } from "../src/worker/index";
+import { createExecutionContext, env, SELF, waitOnExecutionContext } from "cloudflare:test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import worker from "../src/worker/index";
 
 type FeedbackResult = {
   ok: boolean;
@@ -215,74 +215,141 @@ describe("POST /api/feedback", () => {
     expect(json.error?.code).toBe("rate_limited");
     expect(await countRows()).toBe(5);
   });
-
-  // DISCORD_WEBHOOK_URL is unset in tests, so the success cases above also
-  // prove the endpoint works without the optional notification secret.
 });
 
-// 🔴 Discordの要約は「保存用に切り詰める前のJSON」から作る決まり。
-// 逆にすると JSON.parse が失敗して、通知の「状況（自動）」欄がまるごと消える。
-describe("summarizeFeedbackMeta", () => {
-  const bigMeta = (extra: Record<string, unknown> = {}) =>
-    JSON.stringify({
-      reporter: "a1b2c3d4",
-      mode: "ai",
-      build: "shogi.abcdef12.js",
-      ai: { difficulty: "medium" },
-      game: { moveCount: 214 },
-      errors: [{ source: "page", message: "x".repeat(5000), secondsAgo: 3 }],
-      ...extra,
+// 届いたことの知らせ。送り先はすべて作り物に置き換える（本物は呼ばない）。
+describe("POST /api/feedback notification", () => {
+  const ORCA_URL = "https://orca.test/hooks/secret-path";
+  // Discord と Claude API の設定が残っていても、そちらへは送らないことも確かめる
+  const testEnv = {
+    ...env,
+    FEEDBACK_ORCA_WEBHOOK_URL: ORCA_URL,
+    DISCORD_WEBHOOK_URL: "https://discord.test/webhook",
+    ANTHROPIC_API_KEY: "test-key",
+  };
+
+  function stubNetwork(answer: (init?: RequestInit) => Promise<Response>) {
+    const sent: Array<{ url: string; method?: string; body: unknown }> = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push({ url: String(input), method: init?.method, body: JSON.parse(String(init?.body)) });
+      return answer(init);
     });
+    return sent;
+  }
+  const ok = async () => new Response(null, { status: 202 });
 
-  it("summarizes a meta that is longer than the storage limit", () => {
-    const json = bigMeta();
-    expect(json.length).toBeGreaterThan(4000);
+  const submit = (body: unknown, submitEnv: typeof testEnv, ctx: ExecutionContext) =>
+    worker.fetch(
+      new Request("https://example.com/api/feedback", {
+        method: "POST",
+        headers: { "CF-Connecting-IP": uniqueIp(), "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+      submitEnv,
+      ctx,
+    );
 
-    const summary = summarizeFeedbackMeta(json);
-    expect(summary).toContain("id:a1b2c3d4");
-    expect(summary).toContain("mode:ai");
-    expect(summary).toContain("難易度:medium");
-    expect(summary).toContain("214手");
-    expect(summary).toContain("⚠️JSエラー1件");
-    // 保存されるほうは切れている、という目印
-    expect(summary).toContain("⚠️保存は途中まで");
+  beforeEach(async () => {
+    await env.DB.prepare("DELETE FROM feedback").run();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
-  it("returns nothing once the meta has been truncated (why the order matters)", () => {
-    expect(summarizeFeedbackMeta(bigMeta().slice(0, 4000))).toBe("");
+  it("sends only the site name and the post id, and nothing to Discord or the Claude API", async () => {
+    const sent = stubNetwork(ok);
+    const ctx = createExecutionContext();
+    const res = await submit(
+      { message: "架空の投稿", modes: ["online"], context: { reporter: "a1b2c3d4", mode: "online" } },
+      testEnv,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+
+    expect(res.status).toBe(200);
+    const row = await env.DB.prepare("SELECT id FROM feedback").first<{ id: number }>();
+    expect(sent).toEqual([{ url: ORCA_URL, method: "POST", body: { site: "shogi", id: row!.id } }]);
   });
 
-  it("reports that the kifu was cut down to its tail", () => {
-    expect(summarizeFeedbackMeta(JSON.stringify({ mode: "ai", movesTotal: 214 })))
-      .toContain("棋譜は末尾のみ（全214手）");
+  it.each([undefined, ""])("sends nothing when the URL is %j, and still stores the post", async (url) => {
+    const sent = stubNetwork(ok);
+    const ctx = createExecutionContext();
+    const res = await submit(
+      { message: "架空の投稿" },
+      { ...testEnv, FEEDBACK_ORCA_WEBHOOK_URL: url } as typeof testEnv,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+
+    expect(res.status).toBe(200);
+    expect(await countRows()).toBe(1);
+    expect(sent).toHaveLength(0);
   });
 
-  it("says nothing about the kifu when the whole game fits", () => {
-    expect(summarizeFeedbackMeta(JSON.stringify({ mode: "ai", moves: "7g7f 3c3d" })))
-      .not.toContain("棋譜");
+  it("sends nothing for posts that are not stored", async () => {
+    const sent = stubNetwork(ok);
+    const ctx = createExecutionContext();
+    await submit({ message: "spam", website: "https://spam.example.com" }, testEnv, ctx);
+    await submit({ message: "" }, testEnv, ctx);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const brokenDb = { prepare: () => ({ bind: () => ({ run: () => Promise.reject(new Error("db down")) }) }) };
+    const res = await submit({ message: "架空の投稿" }, { ...testEnv, DB: brokenDb as unknown as D1Database }, ctx);
+    await waitOnExecutionContext(ctx);
+
+    expect(res.status).toBe(500);
+    expect(sent).toHaveLength(0);
   });
 
-  it("shows which page of the records and technique pages it came from", () => {
-    const summary = summarizeFeedbackMeta(JSON.stringify({ mode: "article", page: "/waza/bogin/", from: "article" }));
-    expect(summary).toContain("page:/waza/bogin/");
-    expect(summary).toContain("from:article");
+  it.each([
+    ["the webhook returns an error", async () => new Response("no", { status: 410 }), "410"],
+    [
+      "the network fails",
+      async () => {
+        throw new TypeError(`Fetch API cannot load: ${ORCA_URL}`);
+      },
+      "TypeError",
+    ],
+  ])("still succeeds when %s, and logs the reason without the URL", async (_name, answer, reason) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    stubNetwork(answer);
+    const ctx = createExecutionContext();
+    const res = await submit({ message: "架空の投稿" }, testEnv, ctx);
+    await waitOnExecutionContext(ctx);
+
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as FeedbackResult).ok).toBe(true);
+    expect(await countRows()).toBe(1);
+    expect(log).toHaveBeenCalledTimes(1);
+    const logged = log.mock.calls[0].map(String).join(" ");
+    expect(logged).toContain(reason);
+    expect(logged).not.toContain("orca.test");
+    expect(logged).not.toContain("secret-path");
   });
 
-  it("shows the last online trouble, even when sent from another page", () => {
-    const summary = summarizeFeedbackMeta(JSON.stringify({
-      mode: "pvp",
-      onlineIssue: { kind: "join_failed", code: "game_over", minutesAgo: 12 },
-    }));
-    expect(summary).toContain("join_failed");
-    expect(summary).toContain("game_over");
-  });
+  it("answers without waiting for the webhook, and gives up on one that never replies", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    // 時間切れの合図は手で出す（本当に5秒待たないため）
+    const timer = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(timer.signal);
+    const signals: Array<AbortSignal | null | undefined> = [];
+    stubNetwork((init) => {
+      signals.push(init?.signal);
+      return new Promise((_, reject) => {
+        timer.signal.addEventListener("abort", () => reject(timer.signal.reason));
+      });
+    });
+    const ctx = createExecutionContext();
+    const res = await submit({ message: "架空の投稿" }, testEnv, ctx);
+    const loggedBeforeTimeout = log.mock.calls.length;
+    // 確認が失敗しても送信が残ったままにならないよう、先に終わらせてから比べる
+    timer.abort(new DOMException("timed out", "TimeoutError"));
+    await waitOnExecutionContext(ctx);
 
-  it("skips a malformed online trouble", () => {
-    const summary = summarizeFeedbackMeta(JSON.stringify({ mode: "pvp", onlineIssue: { kind: 1 } }));
-    expect(summary).toBe("mode:pvp");
-  });
-
-  it("ignores a null meta", () => {
-    expect(summarizeFeedbackMeta(null)).toBe("");
+    expect(res.status).toBe(200);
+    expect(loggedBeforeTimeout).toBe(0);
+    expect(timeout).toHaveBeenCalledWith(5000);
+    expect(signals).toEqual([timer.signal]);
+    expect(log.mock.calls[0].map(String).join(" ")).toContain("TimeoutError");
   });
 });

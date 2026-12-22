@@ -16,7 +16,6 @@ import {
 } from "./backup";
 import { loadView } from "./rating_store";
 import { deviceKind } from "./game_record";
-import { DELIVERED_MAX, reviewFeedback, type ReviewWatch } from "./feedback_review";
 import { maskBadWords } from "./name_filter";
 import { isGeneratedName } from "../nickname/words";
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from "./room";
@@ -264,7 +263,7 @@ async function handleApi(
     return errorResponse(403, "cross_site", "Cross-site requests are not allowed");
   }
 
-  // POST /api/feedback — store user feedback and notify Discord.
+  // POST /api/feedback — store user feedback.
   if (segments[1] === "feedback" && segments.length === 2) {
     return handleFeedback(request, env, ctx);
   }
@@ -738,25 +737,16 @@ function normalizeFeedbackModes(value: unknown): string | null {
 }
 
 // クライアントが自動添付した診断情報。中身は信用せず、プレーンなobjectだけJSONにする。
-// ここでは切らない（切るのは保存の直前だけ）。
+// DBを太らせないため上限で切り捨てる（切れた文字列はJSONとして読めない）。
 function feedbackMetaJson(value: unknown): string | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   try {
     const json = JSON.stringify(value);
     if (!json || json === "{}") return null;
-    return json;
+    return json.slice(0, FEEDBACK_META_MAX_LENGTH);
   } catch {
     return null;
   }
-}
-
-// 保存用。DBを太らせないため上限で切り捨てる。
-// 🔴 切った文字列はJSONとして壊れているので、要約（summarizeFeedbackMeta）は
-//    必ず切る前のものから作ること。順番を逆にすると JSON.parse が失敗し、
-//    Discordの「状況（自動）」欄がまるごと出なくなる。
-function truncateFeedbackMeta(json: string | null): string | null {
-  if (json === null) return null;
-  return json.slice(0, FEEDBACK_META_MAX_LENGTH);
 }
 
 async function handleFeedback(
@@ -801,17 +791,13 @@ async function handleFeedback(
   const modes = normalizeFeedbackModes(body.modes);
   const metaJson = feedbackMetaJson(body.context);
   const reporter = feedbackReporter(body.context);
-  // 🔴 要約は保存用に切り詰める前に作る。順番を逆にすると JSON.parse が失敗して
-  //    Discordの「状況（自動）」欄がまるごと出なくなる。
-  const summary = summarizeFeedbackMeta(metaJson);
   const inserted = await env.DB
     .prepare("INSERT INTO feedback (message, ua, modes, meta, reporter) VALUES (?1, ?2, ?3, ?4, ?5)")
-    .bind(message, ua, modes, truncateFeedbackMeta(metaJson), reporter)
+    .bind(message, ua, modes, metaJson, reporter)
     .run();
 
-  // D1 is the source of truth; Discord is best-effort and must not affect the response.
-  // 審査もここに含める。投稿した人は判定を待たず、結果も知らされない
-  ctx.waitUntil(reviewAndNotify(env, inserted.meta.last_row_id, message, modes, summary, reporter));
+  // D1 is the source of truth; the notification is best-effort and must not affect the response.
+  ctx.waitUntil(notifyOrca(env, inserted.meta.last_row_id));
   return jsonResponse({ ok: true });
 }
 
@@ -821,132 +807,30 @@ function feedbackReporter(context: unknown): string | null {
   return typeof reporter === "string" && /^[0-9a-f]{8}$/.test(reporter) ? reporter : null;
 }
 
-// 通知しないと判定された投稿がこの数に達した人を要注意として扱う（期限なしで数える）
-const FEEDBACK_WATCH_DISCARDS = 2;
-
-// 要注意の人なら、その人が前に運営者へ届けた意見を返す。読めなければ要注意でない扱いで審査を続ける
-async function loadReviewWatch(env: Env, id: number, reporter: string | null): Promise<ReviewWatch | null> {
-  if (!reporter) return null;
+// 届いたことだけを知らせる。送るのはサイト名と投稿の番号だけで、本文は受け取った側が DB から読む
+async function notifyOrca(env: Env, id: number): Promise<void> {
+  const url = env.FEEDBACK_ORCA_WEBHOOK_URL;
+  if (!url) return;
   try {
-    const [discards, delivered] = await env.DB.batch<{ n?: number; text?: string | null }>([
-      env.DB
-        .prepare("SELECT count(*) AS n FROM feedback WHERE reporter = ?1 AND review_verdict = 'discard'")
-        .bind(reporter),
-      // 届けた意見は、要約して届けたものも原文で渡す（要約は運営者に見せるためのもので、審査は原文で正確に行う）
-      env.DB
-        .prepare(
-          `SELECT message AS text
-             FROM feedback
-            WHERE reporter = ?1 AND id < ?2 AND (review_verdict IS NULL OR review_verdict <> 'discard')
-            ORDER BY id DESC LIMIT ?3`,
-        )
-        .bind(reporter, id, DELIVERED_MAX),
-    ]);
-    if ((discards.results[0]?.n ?? 0) < FEEDBACK_WATCH_DISCARDS) return null;
-    return { delivered: delivered.results.flatMap((row) => (row.text ? [row.text] : [])) };
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ site: "shogi", id }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) console.error("orca webhook failed:", res.status);
   } catch (e) {
-    console.error("feedback watch lookup failed:", e);
-    return null;
+    // 例外の文面には URL が載ることがあるので、名前だけを記録する
+    console.error("orca webhook error:", (e as Error)?.name);
   }
 }
 
-// 意見を審査して、結果に応じて通知する。鍵が無ければ審査せず原文を通知する。
-// 通知しない投稿も含めて、原文は消さずに残す
-export async function reviewAndNotify(
-  env: Env,
-  id: number,
-  message: string,
-  modes: string | null,
-  summary: string,
-  reporter: string | null = null,
-): Promise<void> {
-  if (!env.ANTHROPIC_API_KEY) {
-    await notifyDiscord(env, message, modes, summary);
-    return;
-  }
-  const watch = await loadReviewWatch(env, id, reporter);
-  const review = await reviewFeedback(message, env.ANTHROPIC_API_KEY, watch);
-  // 保存より先に通知する（D1 が止まっても通知を巻き込まないため）
-  if (review.verdict === "summary") {
-    await notifyDiscord(env, review.summary, modes, summary, `将棋Web フィードバック（AI要約 #${id}）`);
-  } else if (review.verdict === "unreviewed") {
-    await notifyDiscord(env, message, modes, summary, "将棋Web フィードバック（未審査）");
-  } else if (review.verdict === "pass") {
-    await notifyDiscord(env, message, modes, summary);
-  }
-  try {
-    await env.DB
-      .prepare("UPDATE feedback SET review_verdict = ?1, review_reason = ?2, review_summary = ?3 WHERE id = ?4")
-      .bind(review.verdict, review.reason, review.summary, id)
-      .run();
-  } catch (e) {
-    console.error("feedback review save failed:", e);
-  }
-}
+// ---- operator alerts ---------------------------------------------------------------
 
-// 通知を見ただけで状況がわかるよう、metaの主要項目を1行に要約する。
-// meta はクライアント由来なので、型が合わない項目は黙って飛ばす。
-// 🔴 渡すのは切り詰める前のJSON（feedbackMetaJson の戻り値）。切ったあとの文字列を
-//    渡すと JSON.parse に失敗して、まるごと空文字が返る。
-export function summarizeFeedbackMeta(metaJson: string | null): string {
-  if (!metaJson) return "";
-  let meta: Record<string, unknown>;
-  try {
-    meta = JSON.parse(metaJson) as Record<string, unknown>;
-  } catch {
-    return "";
-  }
-  const parts: string[] = [];
-  // 端末ごとの匿名ID。連投が同じ人からかを見分けるためだけに出す
-  if (typeof meta.reporter === "string" && /^[0-9a-f]{8}$/.test(meta.reporter)) {
-    parts.push(`id:${meta.reporter}`);
-  }
-  if (typeof meta.mode === "string") parts.push(`mode:${meta.mode}`);
-  // 戦績・技図鑑のページから送られたとき。from:article は技の解説記事の最後のボタンから
-  if (typeof meta.page === "string") parts.push(`page:${meta.page.slice(0, 100)}`);
-  if (typeof meta.from === "string") parts.push(`from:${meta.from.slice(0, 20)}`);
-  if (typeof meta.build === "string") parts.push(meta.build);
-  const ai = meta.ai as Record<string, unknown> | undefined;
-  if (ai && typeof ai === "object" && typeof ai.difficulty === "string") {
-    parts.push(`難易度:${ai.difficulty}`);
-  }
-  const game = meta.game as Record<string, unknown> | undefined;
-  if (game && typeof game === "object" && typeof game.moveCount === "number") {
-    parts.push(`${game.moveCount}手`);
-  }
-  // 通信対戦で最後につまずいたこと（クライアントが1日以内のものだけ付ける）。例: join_failed/game_over
-  const issue = meta.onlineIssue as Record<string, unknown> | undefined;
-  if (issue && typeof issue === "object" && typeof issue.kind === "string" && typeof issue.code === "string") {
-    const ago = typeof issue.minutesAgo === "number" ? `（${issue.minutesAgo}分前）` : "";
-    parts.push(`通信:${issue.kind.slice(0, 20)}/${issue.code.slice(0, 20)}${ago}`);
-  }
-  if (Array.isArray(meta.errors)) {
-    parts.push(meta.errors.length > 0 ? `⚠️JSエラー${meta.errors.length}件` : "エラーなし");
-  }
-  // 棋譜が長すぎて途中から載せられなかったとき（クライアントが movesTotal を付ける）
-  if (typeof meta.movesTotal === "number") {
-    parts.push(`棋譜は末尾のみ（全${meta.movesTotal}手）`);
-  }
-  // D1に残るほうは切れている、という目印。ふつうは出ない（クライアントが手前で収めるため）
-  if (metaJson.length > FEEDBACK_META_MAX_LENGTH) parts.push("⚠️保存は途中まで");
-  return parts.join(" / ").slice(0, 900);
-}
-
-// summary は summarizeFeedbackMeta() の戻り値。ここで meta を受け取って要約しないのは、
-// 切り詰める前のJSONから作らせるため（呼び出し側で作って渡す）。
-async function notifyDiscord(
-  env: Env,
-  message: string,
-  modes: string | null,
-  summary: string,
-  title = "将棋Web フィードバック",
-): Promise<void> {
+async function notifyDiscord(env: Env, title: string, message: string): Promise<void> {
   const url = env.DISCORD_WEBHOOK_URL;
   if (!url) return;
   try {
-    const fields: Array<{ name: string; value: string }> = [];
-    if (modes) fields.push({ name: "問題のモード（申告）", value: modes.slice(0, 900) });
-    if (summary) fields.push({ name: "状況（自動）", value: summary });
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -957,7 +841,6 @@ async function notifyDiscord(
             description: message.slice(0, 1900),
             color: 0x9a3b00,
             timestamp: new Date().toISOString(),
-            fields,
           },
         ],
       }),
@@ -997,10 +880,8 @@ export default {
     // 起動できないと GitHub の予約実行（半日ほど遅れる）だけに戻り、それだけでは誰も気付かないので知らせる
     await notifyDiscord(
       env,
-      `詰将棋の毎日のジョブを起動できませんでした。GitHub の予約実行で遅れて動きます。\n${failure}`,
-      null,
-      "",
       "将棋Web 詰将棋のジョブの起動に失敗",
+      `詰将棋の毎日のジョブを起動できませんでした。GitHub の予約実行で遅れて動きます。\n${failure}`,
     );
   },
 } satisfies ExportedHandler<Env>;
