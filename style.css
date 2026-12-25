@@ -4655,6 +4655,14 @@ body.modal-open .menu-icon-btn {
     cursor: pointer;
 }
 .mm-toast button:hover { background: rgba(247, 228, 175, .12); }
+/* 続いている対局へ戻る間の知らせ。スクロールしていても見えるよう、これだけは画面の下に固定する
+   （下に出る広告は --bottom-band でよける）。数十秒出ることがあるので、文字も大きくする */
+.mm-toast.is-resume { position: fixed; bottom: calc(var(--bottom-band, 0px) + 14px); max-width: calc(100vw - 16px); box-sizing: border-box; padding: 11px 10px 11px 14px; background: #5c3d2e; font-size: 16px; }
+.mm-toast.is-resume > :only-child { margin-right: 4px; }
+.mm-toast.is-resume i { font: 13.5px/1.5 system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", Meiryo, sans-serif; color: #f7e4af; }
+.mm-toast.is-resume button { height: 40px; font-size: 14px; }
+.mm-toast .thinking-dots { margin-left: 8px; }
+.mm-toast .thinking-dots span { width: 5px; height: 5px; }
 
 /* ===== 待機中（相手を探している間） =====
    ロビー(online-lobby)は盤を隠しているので、待機中はそこに盤を出す。

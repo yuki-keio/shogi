@@ -503,13 +503,17 @@
     // ---- 段位カードの×とトースト ---------------------------------------------
     // 🔴 トーストは高さ0の入れ物に absolute で浮かせる。画面下に固定すると
     //    PCのアンカー広告に重なるうえ、消えたときにレイアウトが動く。
+    //    対局へ戻る間の知らせ（showResumeToast）は画面の下に固定し、広告の高さを測ってよける。
 
     const HIDE_TOAST_MS = 5000;
-    let hideToastTimer = null;
+    let toastTimer = null;
+    let toastBandStop = null;
 
-    function clearHideToast() {
-        if (hideToastTimer) clearTimeout(hideToastTimer);
-        hideToastTimer = null;
+    function clearToast() {
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = null;
+        toastBandStop?.();
+        toastBandStop = null;
         if (!els.toastSlot) return;
         // 消す前に、トーストの中にフォーカスが残っていたら逃がす
         // （消えた要素にフォーカスが残るとTabがページ先頭に戻ってしまう）
@@ -517,11 +521,12 @@
             els.cta.focus({ preventScroll: true });
         }
         els.toastSlot.textContent = '';
+        resumeToast = false;
     }
 
-    function showHideToast() {
-        if (!els.toastSlot) return;
-        clearHideToast();
+    /** トーストを出す。ボタンは label を渡したときだけ付けて返す */
+    function showToast(titleText, subText, label, onClick) {
+        clearToast();
 
         // 🔴 role="status" は入れ物（#mm-toast-slot）側に置いてある。
         //    組み立て終わった要素ごと挿すと「変化」と見なされず読み上げられないため
@@ -530,28 +535,36 @@
 
         const text = document.createElement('span');
         const title = document.createElement('b');
-        title.textContent = '段級位を非表示にしました';
+        title.textContent = titleText;
         const sub = document.createElement('i');
-        sub.textContent = '右上の設定から戻せます';
+        sub.textContent = subText;
         text.appendChild(title);
         text.appendChild(sub);
+        toast.appendChild(text);
 
-        const undo = document.createElement('button');
-        undo.type = 'button';
-        undo.textContent = '元に戻す';
-        undo.addEventListener('click', () => {
-            clearHideToast();
+        let button = null;
+        if (label) {
+            button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = label;
+            button.addEventListener('click', onClick);
+            toast.appendChild(button);
+        }
+        els.toastSlot.appendChild(toast);
+        requestAnimationFrame(() => toast.classList.add('visible'));
+        return button;
+    }
+
+    function showHideToast() {
+        if (!els.toastSlot) return;
+        const undo = showToast('段級位を非表示にしました', '右上の設定から戻せます', '元に戻す', () => {
+            clearToast();
             setRankHidden(false);
             track('rank_visibility', { hidden: 0, from: 'undo' });
         });
-
-        toast.appendChild(text);
-        toast.appendChild(undo);
-        els.toastSlot.appendChild(toast);
-        requestAnimationFrame(() => toast.classList.add('visible'));
         // ×は今この瞬間に消えた要素なので、フォーカスを「元に戻す」へ移しておく
         undo.focus({ preventScroll: true });
-        hideToastTimer = setTimeout(clearHideToast, HIDE_TOAST_MS);
+        toastTimer = setTimeout(clearToast, HIDE_TOAST_MS);
     }
 
     // 設定から戻したときはカードを埋め直す（非表示のあいだ描画を飛ばしているため）。
@@ -561,7 +574,7 @@
             if (mm.phase === 'seeking' && mm.ws) openQueueWs();
             return;
         }
-        clearHideToast();
+        clearToast();
         primeRankCard();
     };
 
@@ -2223,6 +2236,52 @@
 
     function clearResume() {
         try { sessionStorage.removeItem(RESUME_KEY); } catch (_) { /* ignore */ }
+        if (resumeToast) clearToast(); // 別の対局へ移ったら「もう一度試す」を残さない
+    }
+
+    // 続いている対局へ戻る間の知らせを出しているか
+    let resumeToast = false;
+
+    /**
+     * 続いている対局へ戻る間の知らせ。スクロールしていても見えるよう画面の下に固定する。
+     * 取り直している間は結果が決まるまで消さない。failed なら「もう一度試す」を付ける
+     */
+    function showResumeToast(failed) {
+        if (!els.toastSlot) return;
+        if (failed) {
+            showToast('対局に戻れません', '通信環境をご確認ください', 'もう一度試す', resumeGame);
+            // 離れてから1分ほどで対局は決着するので、いつまでも残さない
+            toastTimer = setTimeout(clearToast, 60000);
+        } else {
+            showToast('対局に戻っています', '再接続中です。このままお待ちください');
+            const dots = document.createElement('span');
+            dots.className = 'thinking-dots';
+            dots.innerHTML = '<span></span><span></span><span></span>';
+            els.toastSlot.querySelector('b').appendChild(dots);
+        }
+        const toast = els.toastSlot.firstChild;
+        toast.classList.add('is-resume');
+        toastBandStop = watchBottomBand(toast); // PCで下に出るアンカー広告の分だけ持ち上げる
+        resumeToast = true;
+    }
+
+    // 部屋が無い・席が違う・鍵が無効。取り直しても戻れないので控えを消す
+    const RESUME_GONE = ['not_found', 'forbidden', 'unauthorized'];
+
+    async function fetchResumeState(entry) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 5000); // 返事が来ないまま止まった通信は待たない
+        try {
+            const response = await fetch(`${ONLINE_API_BASE}/rooms/${encodeURIComponent(entry.room)}/state`, {
+                headers: { Authorization: 'Bearer ' + entry.token },
+                signal: controller.signal,
+            });
+            return await response.json();
+        } catch (_) {
+            return null;
+        } finally {
+            clearTimeout(timer);
+        }
     }
 
     async function resumeGame() {
@@ -2234,22 +2293,24 @@
         // 一度だけ出す名前の案内がこの一瞬に出たことになり、対局後のロビーで出なくなる
         onlineState.joining = true;
         updateOnlineUiState();
+        // すぐに戻れるときは出さない（一瞬だけ出て消えるため）。「もう一度試す」のときはすぐに出す
+        const showTimer = setTimeout(showResumeToast, resumeToast ? 0 : 1000);
         let res = null;
-        try {
-            const response = await fetch(`${ONLINE_API_BASE}/rooms/${encodeURIComponent(entry.room)}/state`, {
-                headers: { Authorization: 'Bearer ' + entry.token },
-            });
-            res = await response.json();
-        } catch (_) {
-            // 届かなかっただけなら控えは残す（次に開いたときに入り直せる）
-        } finally {
-            onlineState.joining = false;
+        // 離れて戻った直後は回線が戻りきっていないことがある。届かなかったときとサーバーの一時的な失敗（500・429）は、
+        // 間をあけて取り直す（あきらめても控えは残すので、次に開いたときに入り直せる）
+        for (const wait of [0, 1000, 2000, 4000, 8000]) {
+            if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+            res = await fetchResumeState(entry);
+            if (res?.ok || RESUME_GONE.includes(res?.error?.code)) break;
         }
+        onlineState.joining = false;
+        clearTimeout(showTimer);
+        if (!res?.ok && !RESUME_GONE.includes(res?.error?.code)) showResumeToast(true);
+        else if (resumeToast) clearToast();
         // 返事を待つ間に、ロビーから別の対局を始めていたら入らない
         const stillLobby = onlineState.roomEpoch === epoch && !onlineState.roomCode && mm.phase === 'lobby';
         if (!stillLobby || !res?.ok || !res.match) {
-            // 部屋が無い・席が違う・鍵が無効なら消す。サーバーの一時的な失敗（500・429）なら残し、次に開いたときに入り直す
-            if (stillLobby && ['not_found', 'forbidden', 'unauthorized'].includes(res?.error?.code)) clearResume();
+            if (stillLobby && RESUME_GONE.includes(res?.error?.code)) clearResume();
             updateOnlineUiState();
             return;
         }
