@@ -39,7 +39,6 @@ const ASSETS_TO_CACHE = [
     // インストール時に必要になればブラウザが自分で取りに行き、cacheFirst がキャッシュへ入れる
     '/images/icon-16x16.png',
     '/images/icon-32x32.png',
-    '/images/settings.svg',
     // 駒画像
     '/images/koma/fu.jpg',
     '/images/koma/kyo.jpg',
