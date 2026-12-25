@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-// 表示名のNG語フィルタ（サーバー側・本命）。クライアント側の name-filter.js と
-// 同じ判定になるよう、test/name_filter.spec.ts が test/fixtures/name_filter_cases.json で
-// パリティを担保している。辞書や正規化を変えるときは必ず両方を揃えること。
+// 表示名のNG語の辞書。当たったかどうかだけを返す。使うのは、審査（name_review.ts）の判定がまだ無い名前と、
+// 審査できないときだけ。つづりだけで決めるので普通の名前にも当たる。test/name_filter.spec.ts のケースで見張る。
 //
 // 移植元: web_othello `game/static/game/name_filter.js` / コミット 993617b / コピー日 2026-08-15
 // 変更点: JP_WORDS（日本語文字の辞書）は移植していない。自分で決める名前は入力段階と
@@ -17,7 +16,7 @@ const SUBSTRING_WORDS = [
   "fuck", "fuk", "fcuk", "fxck", "fack", "fuq", "phuck", "phuk",
   "shit", "shyt", "bitch", "biatch", "bastard", "cunt", "kunt",
   // "asshole" は "ass" と重複するが必要。"a55hole" は3文字の "ass" 側だと
-  // 半分ルール（collectSubstringHits）で落ちるので、7文字のこちらで拾う
+  // 半分ルール（hitsSubstring）で落ちるので、7文字のこちらで拾う
   "ass", "asshole", "arsehole", "azzhole", "wank", "whore", "slut", "skank",
   "nigger", "nigga", "fag", "pussy", "penis", "penus", "vagina",
   "dildo", "porn", "hentai", "boob", "tits", "titties", "sperm",
@@ -25,7 +24,7 @@ const SUBSTRING_WORDS = [
   "rape", "rapist", "molest", "incest", "pedo", "piss", "twat",
   "hitler", "gook", "chink", "wetback", "suicide", "kys", "fukr", "fuker", "fck", "loli",
   // 英語・軽度/侮辱
-  "stupid", "idiot", "retard", "autist", "midget", "loser",
+  "stupid", "idiot", "retard", "midget", "loser",
   // 日本語ローマ字・重度
   "manko", "chinko", "chinpo", "chinchin", "kintama", "omeko",
   "kichigai", "kitigai", "gaiji", "fakku", "fakyu", "goukan",
@@ -125,134 +124,48 @@ function safeNFKC(str: string): string {
   }
 }
 
-type Views = {
-  raw: string;
-  rawIdx: number[];
-  plain: string;
-  plainIdx: number[];
-};
-
-// 照合用ビューを構築する。元文字列のどの位置由来かを idx に保持し、伏せ字置換に使う。
-// 文字は変換せずそのまま残す（leet 表記の吸収は辞書側のパターンが担当する）。
-// - raw:   NFKC→小文字のうち、英字と数字を残したもの（"b1tch" → "b1tch"）。数字を落とすと
-//          "shin37" が "shin3"（＝shine）につながる。区切り役は下の plain が担う
-// - plain: 英字だけ残したもの（数字・記号は区切りとして除去。"k-u-s-o"/"ba1ka" → "kuso"/"baka"）
-function buildViews(name: string): Views {
-  const raw: string[] = [];
-  const rawIdx: number[] = [];
-  const plain: string[] = [];
-  const plainIdx: number[] = [];
-  let unit = 0;
-  for (const cp of name) {
-    const norm = safeNFKC(cp).toLowerCase();
-    for (const c of norm) {
-      const isLetter = c >= "a" && c <= "z";
-      if (isLetter || (c >= "0" && c <= "9")) {
-        raw.push(c);
-        rawIdx.push(unit);
-      }
-      if (isLetter) {
-        plain.push(c);
-        plainIdx.push(unit);
-      }
+/** 許容リストの語に丸ごと覆われていない出現があるか */
+function hitsSubstring(view: string): boolean {
+  let allowSpans: Array<[number, number]> | null = null;
+  for (const re of SUB_REGEXPS) {
+    for (const [start, end] of findSpans(re, view)) {
+      // ヒットの半分以上が英字でなければ当たりにしない。"455"→ass、"884"→bba、
+      // "b84"→bba のように数字だけでも辞書語に化けるため、"hana55" "yuki884" "bob84"
+      // のような普通の名前を巻き込む。数字で綴った形は読み手にも元の語に見えないので、
+      // 当てる価値より害が大きい（代償として "a55" 単体は通す。"a55hole" は7文字の
+      // 辞書語 "asshole" 側で当たるので検知する）
+      const letters = (view.slice(start, end).match(/[a-z]/g) || []).length;
+      if (letters * 2 < end - start) continue;
+      allowSpans ??= ALLOW_REGEXPS.flatMap((allow) => findSpans(allow, view));
+      if (!allowSpans.some(([from, to]) => from <= start && end <= to)) return true;
     }
-    unit += cp.length;
-  }
-  return {
-    raw: raw.join(""),
-    rawIdx,
-    plain: plain.join(""),
-    plainIdx,
-  };
-}
-
-function findSpans(regexps: RegExp[], view: string): Array<[number, number]> {
-  const spans: Array<[number, number]> = [];
-  for (const re of regexps) {
-    re.lastIndex = 0;
-    let m;
-    while ((m = re.exec(view)) !== null) {
-      spans.push([m.index, m.index + m[0].length]);
-      re.lastIndex = m.index + 1; // 重なり合う出現も拾う
-    }
-  }
-  return spans;
-}
-
-function isCovered(start: number, end: number, allowSpans: Array<[number, number]>): boolean {
-  for (const span of allowSpans) {
-    if (span[0] <= start && end <= span[1]) return true;
   }
   return false;
 }
 
-// view 上の substring 層ヒットを許容リスト判定し、元文字列上のマスク範囲へ変換して ranges に足す
-function collectSubstringHits(
-  view: string,
-  idx: number[],
-  ranges: Array<[number, number]>,
-): void {
-  if (!view) return;
-  let allowSpans: Array<[number, number]> | null = null;
-  for (const re of SUB_REGEXPS) {
-    re.lastIndex = 0;
-    let m;
-    while ((m = re.exec(view)) !== null) {
-      const s = m.index;
-      const e = m.index + m[0].length;
-      re.lastIndex = s + 1; // 重なり合う出現も拾う
-      // ヒットの半分以上が英字でなければ伏せ字にしない。"455"→ass、"884"→bba、
-      // "b84"→bba のように数字だけでも辞書語に化けるため、"hana55" "yuki884" "bob84"
-      // のような普通の名前を巻き込む。数字で綴った形は読み手にも元の語に見えないので、
-      // 伏せる価値より害が大きい（代償として "a55" 単体は通す。"a55hole" は7文字の
-      // 辞書語 "asshole" 側で当たるので検知する）
-      const letters = (m[0].match(/[a-z]/g) || []).length;
-      if (letters * 2 < m[0].length) continue;
-      if (allowSpans === null) allowSpans = findSpans(ALLOW_REGEXPS, view);
-      if (!isCovered(s, e, allowSpans)) {
-        ranges.push([idx[s], idx[e - 1]]);
-      }
-    }
+function findSpans(re: RegExp, view: string): Array<[number, number]> {
+  const spans: Array<[number, number]> = [];
+  re.lastIndex = 0;
+  let m;
+  while ((m = re.exec(view)) !== null) {
+    spans.push([m.index, m.index + m[0].length]);
+    re.lastIndex = m.index + 1; // 重なり合う出現も拾う
   }
+  return spans;
 }
 
-function fullMask(name: string): string {
-  return "*".repeat(name.length);
-}
-
-/** NG語を伏せ字（*）に置き換えた表示名を返す。ヒットが無ければそのまま返す。 */
-export function maskBadWords(input: unknown): string {
-  const name = String(input == null ? "" : input);
-  if (!name) return name;
-
-  const nfkcWhole = safeNFKC(name);
-  const views = buildViews(name);
-
-  // exact 層：名前全体（前後の装飾数字・記号は除いて）完全一致ならNG → 全体マスク
-  // plain（"shi-ne"→"shine"）・前後トリム後の raw（"sh1ne7"→"sh1ne"）・
-  // トリムなしの raw（"ah0"）の3通りで判定
-  const edge = nfkcWhole.replace(/^[\s0-9_\-.]+|[\s0-9_\-.]+$/g, "");
-  const edgeRaw = edge === name ? views.raw : buildViews(edge).raw;
-  const exactViews = [views.plain, edgeRaw, views.raw];
-  for (const re of EXACT_REGEXPS) {
-    for (const view of exactViews) {
-      if (view && re.test(view)) return fullMask(name);
-    }
-  }
-
-  // substring 層：ヒット範囲を元文字列上で伏せ字に置換
-  const ranges: Array<[number, number]> = [];
-  collectSubstringHits(views.raw, views.rawIdx, ranges);
-  collectSubstringHits(views.plain, views.plainIdx, ranges);
-  if (!ranges.length) return name;
-
-  const chars = name.split("");
-  for (const range of ranges) {
-    for (let k = range[0]; k <= range[1] && k < chars.length; k++) chars[k] = "*";
-  }
-  return chars.join("");
-}
-
-export function isProfane(input: unknown): boolean {
-  return maskBadWords(input) !== String(input == null ? "" : input);
+/** 辞書のNG語に当たる名前か */
+export function isProfane(input: string): boolean {
+  const name = safeNFKC(input).toLowerCase();
+  // 文字は変換せずそのまま照合する（leet 表記の吸収は辞書側のパターンが担当する）。
+  // - raw:   英字と数字を残したもの（"b1tch" → "b1tch"）。数字を落とすと
+  //          "shin37" が "shin3"（＝shine）につながる。区切り役は下の plain が担う
+  // - plain: 英字だけ残したもの（数字・記号は区切りとして除去。"k-u-s-o"/"ba1ka" → "kuso"/"baka"）
+  const raw = name.replace(/[^a-z0-9]/g, "");
+  const plain = raw.replace(/[0-9]/g, "");
+  // 名前全体が一致する語は、plain（"shi-ne"→"shine"）・前後の数字と記号を除いたもの（"sh1ne7"→"sh1ne"）・
+  // raw（"ah0"）の3通りで調べる
+  const edge = name.replace(/^[\s0-9_\-.]+|[\s0-9_\-.]+$/g, "").replace(/[^a-z0-9]/g, "");
+  if (EXACT_REGEXPS.some((re) => re.test(plain) || re.test(edge) || re.test(raw))) return true;
+  return hitsSubstring(raw) || hitsSubstring(plain);
 }

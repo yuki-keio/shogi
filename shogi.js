@@ -782,7 +782,7 @@ const QR_LIB_SRC = '/qrcode.js';
 const FRIEND_SIDE_KEY = 'shogi_friend_side';
 const FRIEND_TC_KEY = 'shogi_friend_tc';
 // 表示名（表示名ダイアログで選択・online-match.js が保存する）。
-// マッチング対戦でも友達対戦でも同じ名前を使う。サーバー側でNG語は伏せ字になる
+// マッチング対戦でも友達対戦でも同じ名前を使う。相手に出してよいかはサーバーが決める
 const PLAYER_NAME_KEY = 'shogi_player_name';
 // 段級位・実力値を出さない設定（設定 or ロビーのカードの×）。'1' = 非表示。
 // 🔴 同じキーを index.html 先頭のインラインscriptが読んで <html class="rank-hidden"> を付けている。
@@ -1559,16 +1559,12 @@ function getStoredPlayerName() {
 }
 
 // 相手側の表示名。無ければ null（従来の「相手」表記のまま）。
-// 表示直前にもクライアント側フィルタを通す（name-filter.js を読み込むページのみ）
+// 出してよい名前かはサーバーが対局に入るときに決めていて、出さない名前はここへ null で届く
 function getMatchDisplayName(match, side) {
     if (!match || !side) return null;
     const raw = side === SENTE ? match.sente_name : match.gote_name;
     if (typeof raw !== 'string') return null;
-    let name = raw.trim().slice(0, 10);
-    if (typeof nameFilter !== 'undefined' && nameFilter?.clean) {
-        try { name = String(nameFilter.clean(name)); } catch (_) { /* ignore */ }
-    }
-    return name || null;
+    return raw.trim().slice(0, 10) || null;
 }
 
 function getOpponentDisplayName(match, mySide) {
@@ -1613,11 +1609,10 @@ function getOpponentSubject(match, mySide) {
 
 /** 名前に「さん」を付ける。**敬称を付ける処理はここだけ**（online-match.js からも呼ぶ）。
  *  予約名（COM）には付けない。半角スペースを挟むのは英数字の名前だけ（"yuki さん"）で、
- *  自動生成の日本語名に挟むと「もっちもちのプリン さん」と打ち間違いのように見える。
- *  * は伏せ字の分 */
+ *  自動生成の日本語名に挟むと「もっちもちのプリン さん」と打ち間違いのように見える */
 function withHonorific(name) {
     if (isReservedOpponentName(name)) return name;
-    return /^[A-Za-z0-9_\-.*]+$/.test(name) ? `${name} さん` : `${name}さん`;
+    return /^[A-Za-z0-9_\-.]+$/.test(name) ? `${name} さん` : `${name}さん`;
 }
 
 // --- 段級位バッジ（だれかと対戦） ---------------------------------------

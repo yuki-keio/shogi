@@ -45,13 +45,12 @@ const jsBundled = args.js;
 const cssBundled = args.css;
 const tsumeJsBundled = args["tsume-js"];
 const onlineJsBundled = args["online-js"];
-const nameFilterBundled = args["name-filter-js"];
 const recordsJsBundled = args["records-js"];
 
-if (!jsBundled || !cssBundled || !tsumeJsBundled || !onlineJsBundled || !nameFilterBundled || !recordsJsBundled) {
+if (!jsBundled || !cssBundled || !tsumeJsBundled || !onlineJsBundled || !recordsJsBundled) {
   throw new Error(
     "--js=<shogi.HASH.js> と --css=<style.HASH.css> と --tsume-js=<shogi-tsume.HASH.js> と " +
-      "--online-js=<online-match.HASH.js> と --name-filter-js=<name-filter.HASH.js> と --records-js=<records-page.HASH.js> は必須です"
+      "--online-js=<online-match.HASH.js> と --records-js=<records-page.HASH.js> は必須です"
   );
 }
 
@@ -256,16 +255,12 @@ function renderTsumeScript(page) {
 }
 
 /**
- * だれかと対戦のロジック（online-match.js）とNG語フィルタ（name-filter.js）は
- * /online/ でだけ読み込む。shogi.js より後の defer なので評価順が保証される
- * （matchmakingBridge への登録・nameFilter グローバルの参照が安全にできる）。
+ * だれかと対戦のロジック（online-match.js）は /online/ でだけ読み込む。
+ * shogi.js より後の defer なので評価順が保証される（matchmakingBridge への登録が安全にできる）。
  */
 function renderOnlineScript(page) {
   if (page.slug !== "online") return "";
-  return [
-    `<script src="/${nameFilterBundled}" defer></script>`,
-    `    <script src="/${onlineJsBundled}" defer></script>`,
-  ].join("\n");
+  return `<script src="/${onlineJsBundled}" defer></script>`;
 }
 
 /** 詰将棋ページ用の5マーカーを埋める。他のページでは空にする。 */

@@ -72,7 +72,11 @@
         els.nameDialogTitle = $('name-dialog-title');
         els.nameForm = $('name-form');
         els.nameSave = $('name-save');
+        els.nameSaveLabel = els.nameSave?.querySelector('.name-save-label');
+        els.nameCancel = els.nameDialog?.querySelector('.name-cancel');
+        els.nameStatus = $('name-status');
         els.nameBack = $('name-back');
+        els.nameHint = $('player-name-hint');
         els.nameError = $('player-name-error');
         els.nameInvitation = $('name-invitation');
         els.nameInvitationOpen = $('name-invitation-open');
@@ -112,6 +116,14 @@
     const NAME_AUTO_KEY = 'shogi_name_auto'; // default=初期名、1=二つ名、0=自由入力（空欄は匿名）
     const NAME_CUSTOM_KEY = 'shogi_name_custom';
     const NAME_INVITATION_KEY = 'shogi_name_invitation'; // pending → shown の一方向
+    // 名前の確認の途中経過（JSON）。画面を閉じても続きから伝えるため端末に残す
+    //   sending  … 確認中の名前。untold … まだ画面に出していない「使えない」 { name, limit }
+    //   rejected … 断られた名前と時刻 [[名前, epoch ms], …]（古い順）。次の確認に添える
+    //   hidden   … 相手に出ないと分かった、いま使っている名前
+    const NAME_CHECK_KEY = 'shogi_name_check';
+    const NAME_CHECK_TIMEOUT_MS = 10_000; // サーバーは8秒以内に返事をする
+    const NAME_REJECTED_MS = 10 * 60 * 1000;
+    const NAME_REJECTED_MAX = 20;
     let nameProfile = null;
     let nameInvitationState = '';
     let nameInvitationVisible = false;
@@ -120,7 +132,11 @@
     let nameLobbyFrame = 0;
     let nameReturnFocus = null;
     let nameComposing = false;
-    let nameSaving = false;
+    let nameSaving = false;      // 決めた名前を見せる短い演出の間
+    let nameSending = null;      // サーバーに確認している名前
+    let nameRefused = null;      // 最後に断られた名前 { name, limit }。入力画面で打ち直すときに出す
+    let nameNews = null;         // 名前の下に出す知らせ { text, look, shown }
+    let nameCloseTimer = 0;
     const nameDraft = { custom: false, mod: '', noun: '' };
 
     function readLocal(key) {
@@ -129,6 +145,30 @@
 
     function writeLocal(key, value) {
         try { localStorage.setItem(key, value); } catch (_) { /* 保存不可でも画面は使える */ }
+    }
+
+    function readNameCheck() {
+        try { return JSON.parse(readLocal(NAME_CHECK_KEY)) || {}; } catch (_) { return {}; }
+    }
+
+    function updateNameCheck(patch) {
+        writeLocal(NAME_CHECK_KEY, JSON.stringify({ ...readNameCheck(), ...patch }));
+    }
+
+    /** 直近10分に断られた名前。時計を戻した端末でいつまでも残らないよう、差の絶対値で見る */
+    function recentRejectedNames() {
+        const { rejected } = readNameCheck();
+        return (Array.isArray(rejected) ? rejected : [])
+            .filter(entry => Math.abs(Date.now() - entry?.[1]) < NAME_REJECTED_MS);
+    }
+
+    function isNameHidden() {
+        return nameProfile.mode === '0' && nameProfile.name !== '' && readNameCheck().hidden === nameProfile.name;
+    }
+
+    function refusedNameText({ name, limit }) {
+        return limit ? '今日はもう新しい名前に変えられません。\n候補から選ぶか、明日もう一度お試しください'
+            : `「${name}」は名前として使えません`;
     }
 
     function renderPlayerName() {
@@ -157,9 +197,11 @@
             cancelAnimationFrame(nameLobbyFrame);
             nameLobbyFrame = 0;
             nameInvitationVisible = false;
-            showNameNotice('');
-            closeNameEditor();
+            // 対局中にも何度も呼ばれる。まだ画面に出していない結果は、ロビーに戻ったときに出す
+            if (nameNews?.shown) nameNews = null;
+            closeNameEditor(true); // 開いたままだと盤が隠れて持ち時間が減る
             renderPlayerName();
+            renderNameNotice();
             return;
         }
         if (nameLobbyFrame || nameNavigating) return;
@@ -171,6 +213,7 @@
                 setNameInvitationState('shown');
             }
             renderPlayerName();
+            renderNameNotice();
         });
     }
 
@@ -180,12 +223,26 @@
         if (!navigating) syncNameLobby(nameLobbyVisible);
     };
 
+    // 名前の下の知らせ。確認中 → 結果（nameNews）→ 使っている名前が相手に出ない、の順に1つだけ出す。
     // 時間では消さない。消えた分だけ下の実力値カードと「だれかと対戦」が後から動くため。
-    // ロビーを離れたとき（syncNameLobby）と、ダイアログを開いたときに消す
-    // done: 変更を終えた知らせ。先頭にチェックの印を付ける
-    function showNameNotice(message, { done = false } = {}) {
-        els.nameNotice.textContent = message;
-        if (done) {
+    // 結果はロビーを離れたとき（syncNameLobby）と、入力画面を開いたときに消す
+    function renderNameNotice() {
+        let news = null;
+        if (!els.nameDialog.open) {
+            if (nameSending !== null) news = { text: `「${nameSending}」を確認しています`, look: 'checking' };
+            else if (nameNews) news = nameNews;
+            else if (isNameHidden()) news = { text: refusedNameText(nameProfile), look: 'ng' };
+        }
+        const visible = nameLobbyVisible && !nameNavigating && !onlineState.joining && document.visibilityState === 'visible';
+        if (news && news === nameNews && visible) {
+            nameNews.shown = true;
+            updateNameCheck({ untold: undefined });
+        }
+        const text = news?.text ?? '';
+        if (els.nameNotice.textContent === text) return; // 同じ文を書き直すと、もう一度読み上げられる
+        els.nameNotice.className = 'name-notice' + (news?.look ? ' is-' + news.look : '');
+        els.nameNotice.textContent = text;
+        if (news?.look === 'ok') {
             els.nameNotice.insertAdjacentHTML('afterbegin',
                 '<svg class="name-notice-check" viewBox="0 0 24 24" fill="none" stroke="#4f8a4b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.3 4.3L19 7.3"/></svg>');
         }
@@ -238,20 +295,41 @@
         }
     }
 
+    // Safari は、押している間に中の文字が書き直されたボタンの click を出さない（同じ文でも）。
+    // 入力欄からボタンへ直接移ると、押した瞬間に描き直しが走る
+    function setTextIfChanged(el, text) {
+        if (el.textContent !== text) el.textContent = text;
+    }
+
     function renderNameDraft(centerSelection = false) {
         const custom = nameDraft.custom;
+        const checking = nameSending !== null;
+        els.nameDialog.classList.toggle('is-checking', checking);
+        els.nameInput.readOnly = checking;
+        els.nameBack.disabled = checking;
+        setTextIfChanged(els.nameSaveLabel, checking ? '確認しています' : 'この名前にする');
+        setTextIfChanged(els.nameCancel, checking ? '閉じる' : 'キャンセル');
+        els.nameStatus.textContent = checking ? '確認しています' : '';
         els.nameGeneratedPanel.hidden = custom;
         els.nameCustomPanel.hidden = !custom;
         els.nameDialogTitle.textContent = custom ? '表示名を入力' : '表示名を選ぶ';
         let valid = true;
+        let refused = null;
         let candidate;
         if (custom) {
             candidate = ShogiNames.normalizeCustomName(els.nameInput.value);
             valid = ShogiNames.validCustomName(candidate);
-            const error = valid ? '' : /[^A-Za-z0-9_\-.]/.test(candidate)
+            if (!checking) {
+                if (nameRefused?.name === candidate) refused = nameRefused;
+                else if (candidate === nameProfile.name && isNameHidden()) refused = nameProfile;
+            }
+            const error = refused ? refusedNameText(refused) : valid ? '' : /[^A-Za-z0-9_\-.]/.test(candidate)
                 ? '半角英数字で入力してください。' : '10文字以内で入力してください。';
             els.nameError.textContent = error;
             els.nameError.hidden = !error;
+            els.nameHint.hidden = Boolean(error);
+            // 1日の上限は名前の誤りではないので、同じ名前のまま送り直せる
+            if (refused && !refused.limit) valid = false;
             els.nameInput.setAttribute('aria-invalid', String(!valid));
         } else {
             candidate = generatedDraftName();
@@ -272,59 +350,165 @@
                 }
             }
         }
-        els.nameSave.disabled = nameSaving || !valid || candidate === nameProfile.name;
+        els.nameSave.disabled = nameSaving || checking || !valid || candidate === nameProfile.name;
     }
 
     function openNameEditor() {
         if (!nameProfile || els.nameDialog.open) return;
         nameReturnFocus = document.activeElement;
-        showNameNotice('');
-        nameDraft.custom = nameProfile.mode === '0';
-        els.nameInput.value = nameDraft.custom ? nameProfile.name : readLocal(NAME_CUSTOM_KEY);
+        nameNews = null;
+        const retyping = nameSending ?? nameRefused?.name;
+        nameDraft.custom = retyping !== undefined || nameProfile.mode === '0';
+        els.nameInput.value = retyping ?? (nameDraft.custom ? nameProfile.name : readLocal(NAME_CUSTOM_KEY));
         setGeneratedDraft(nameProfile.mode === '1' && ShogiNames.isGeneratedName(nameProfile.name)
             ? nameProfile.name : ShogiNames.randomName());
         buildNameOptions();
         renderNameDraft();
         els.nameDialog.showModal();
+        renderNameNotice();
         document.body.classList.add('modal-open');
         renderNameDraft(true);
         els.nameDialog.querySelector('[data-name-cancel]').focus({ preventScroll: true });
     }
 
-    function closeNameEditor() {
+    // instant: 閉じる動き（0.1秒）を付けない
+    function closeNameEditor(instant = false) {
         if (!els.nameDialog?.open || nameSaving) return;
+        clearTimeout(nameCloseTimer);
+        if (instant || prefersReducedMotion()) {
+            finishClosingNameEditor();
+            return;
+        }
+        els.nameDialog.classList.add('is-closing');
+        nameCloseTimer = setTimeout(finishClosingNameEditor, 100);
+    }
+
+    function finishClosingNameEditor() {
+        els.nameDialog.classList.remove('is-closing');
         els.nameDialog.close();
         document.body.classList.remove('modal-open');
         const target = nameReturnFocus && nameReturnFocus.offsetParent !== null ? nameReturnFocus : els.nameEdit;
         target?.focus({ preventScroll: true });
         nameReturnFocus = null;
+        renderNameNotice();
+    }
+
+    function prefersReducedMotion() {
+        return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
+
+    function applyPlayerName(name, mode) {
+        nameProfile = { name, mode };
+        writeLocal(PLAYER_NAME_KEY, name);
+        writeLocal(NAME_AUTO_KEY, mode);
+        if (mode === '0') writeLocal(NAME_CUSTOM_KEY, name);
+        nameRefused = null;
+        nameNews = { text: '表示名を変更しました', look: 'ok' };
+        updateNameCheck({ sending: undefined, untold: undefined, hidden: undefined });
+    }
+
+    function dismissNameInvitation() {
+        setNameInvitationState('shown');
+        nameInvitationVisible = false;
+    }
+
+    /**
+     * 自由入力の名前をサーバーに確認し、使える名前ならそのとき変える。結果が出るまでは前の名前のまま。
+     * 届かなかったときは使える名前として扱う（相手に出してよいかは、対局に入るときにもサーバーが決める）
+     */
+    async function checkPlayerName(name) {
+        nameSending = name;
+        nameRefused = nameNews = null;
+        updateNameCheck({ sending: name, untold: undefined });
+        dismissNameInvitation(); // 案内が出ている間は名前の行が隠れていて、途中で閉じると前の名前が見えない
+        renderPlayerName();
+        if (els.nameDialog.open) {
+            renderNameDraft();
+            els.nameCancel.focus({ preventScroll: true }); // 入力欄に残すと、スマホのキーボードがボタンを隠す
+        }
+        renderNameNotice();
+
+        const started = Date.now();
+        const rejected = recentRejectedNames();
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), NAME_CHECK_TIMEOUT_MS);
+        let answer = null;
+        try {
+            const res = await fetch(ONLINE_API_BASE + '/name-check', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, rejected: rejected.map(entry => entry[0]) }),
+                signal: controller.signal,
+            });
+            if (res.ok) answer = await res.json(); // 混雑などのエラーの本文にも ok: false が入っている
+        } catch (_) {
+            // ページを移るときも通信は失敗する。すぐ下へ進むと、次に開いたとき送り直すための記録（sending）が消える
+            await new Promise(resolve => setTimeout(resolve, 1000));
+        }
+        clearTimeout(timer);
+        // 判定済みの名前は返事が速い。ぐるぐるが一瞬だけ出てちらつくのを防ぐ
+        if (els.nameDialog.open) await new Promise(resolve => setTimeout(resolve, started + 500 - Date.now()));
+
+        nameSending = null;
+        const editing = els.nameDialog.open && !els.nameDialog.classList.contains('is-closing');
+        if (answer?.ok !== false) {
+            applyPlayerName(name, '0');
+            renderPlayerName();
+            if (editing) closeNameEditor();
+        } else {
+            nameRefused = { name, limit: answer.reason === 'daily_limit' };
+            if (!editing) nameNews = { text: refusedNameText(nameRefused), look: 'ng' };
+            updateNameCheck({
+                sending: undefined,
+                untold: editing ? undefined : nameRefused,
+                rejected: nameRefused.limit ? rejected
+                    : [...rejected.filter(entry => entry[0] !== name), [name, Date.now()]].slice(-NAME_REJECTED_MAX),
+            });
+            if (editing) {
+                renderNameDraft();
+                els.nameInput.focus({ preventScroll: true });
+            }
+        }
+        renderNameNotice();
+    }
+
+    /** 前にページを開いていたときの続き。確認中のまま閉じた名前は送り直し、伝えていない「使えない」は伝える */
+    function resumeNameCheck() {
+        const { sending, untold } = readNameCheck();
+        const usable = name => typeof name === 'string' && name !== '' && ShogiNames.validCustomName(name);
+        if (usable(sending) && sending !== nameProfile.name) {
+            checkPlayerName(sending);
+        } else if (usable(untold?.name)) {
+            nameRefused = { name: untold.name, limit: Boolean(untold.limit) };
+            nameNews = { text: refusedNameText(nameRefused), look: 'ng' };
+        }
     }
 
     function savePlayerName(clickEvent) {
-        if (nameSaving || nameComposing) return;
+        if (nameSaving || nameComposing || els.nameDialog.classList.contains('is-closing')) return;
         renderNameDraft();
         if (els.nameSave.disabled) return;
         const name = nameDraft.custom ? ShogiNames.normalizeCustomName(els.nameInput.value) : generatedDraftName();
-        nameProfile = { name, mode: nameDraft.custom ? '0' : '1' };
-        writeLocal(PLAYER_NAME_KEY, name);
-        writeLocal(NAME_AUTO_KEY, nameProfile.mode);
-        if (nameDraft.custom) writeLocal(NAME_CUSTOM_KEY, name);
-        setNameInvitationState('shown');
-        nameInvitationVisible = false;
+        // 空欄（匿名）と初期名の形は、確認しなくても使える
+        if (nameDraft.custom && name && !/^Player\d{4}$/.test(name)) {
+            checkPlayerName(name);
+            return;
+        }
+        applyPlayerName(name, nameDraft.custom ? '0' : '1');
+        dismissNameInvitation();
         nameSaving = true;
         els.nameSave.disabled = true;
         els.nameSave.setAttribute('aria-label', '設定しました');
         let ripple;
         const finish = () => {
             nameSaving = false;
-            els.nameDialog.classList.remove('is-confirming', 'is-closing');
+            els.nameDialog.classList.remove('is-confirming');
             ripple?.remove();
             els.nameSave.removeAttribute('aria-label');
             renderPlayerName();
-            closeNameEditor();
-            showNameNotice('表示名を変更しました', { done: true });
+            finishClosingNameEditor();
         };
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        if (prefersReducedMotion()) {
             finish();
             return;
         }
@@ -354,17 +538,19 @@
         writeLocal(PLAYER_NAME_KEY, nameProfile.name);
         writeLocal(NAME_AUTO_KEY, nameProfile.mode);
         nameInvitationState = readLocal(NAME_INVITATION_KEY);
+        resumeNameCheck();
         renderPlayerName();
+        renderNameNotice();
         els.nameEdit.addEventListener('click', openNameEditor);
         els.nameInvitationOpen.addEventListener('click', openNameEditor);
         els.nameInvitationSkip.addEventListener('click', () => {
-            nameInvitationVisible = false;
-            setNameInvitationState('shown');
+            dismissNameInvitation();
+            nameNews = { text: '鉛筆からいつでも二つ名をつけられます', look: '' };
             renderPlayerName();
-            showNameNotice('鉛筆からいつでも二つ名をつけられます');
+            renderNameNotice();
             els.nameEdit.focus({ preventScroll: true });
         });
-        els.nameDialog.querySelectorAll('[data-name-cancel]').forEach(button => button.addEventListener('click', closeNameEditor));
+        els.nameDialog.querySelectorAll('[data-name-cancel]').forEach(button => button.addEventListener('click', () => closeNameEditor()));
         els.nameDialog.addEventListener('cancel', event => { event.preventDefault(); closeNameEditor(); });
         els.nameDialog.addEventListener('click', event => {
             if (event.target !== els.nameDialog) return;
@@ -394,7 +580,7 @@
             renderNameDraft(true);
         });
         const updateInput = () => {
-            if (nameComposing || nameSaving) return;
+            if (nameComposing || nameSaving || nameSending !== null) return;
             els.nameInput.value = ShogiNames.normalizeCustomName(els.nameInput.value);
             renderNameDraft();
         };
@@ -418,9 +604,14 @@
     async function refreshStats({ withRating = false } = {}) {
         const wantRating = withRating || !mm.rankFetched;
         let url = ONLINE_API_BASE + '/online-stats';
+        let checkedName = ''; // 自分で決めた名前は、相手に出るかも一緒に聞く
         if (wantRating) {
             const uid = getOnlineUid();
-            if (uid) url += '?uid=' + encodeURIComponent(uid);
+            if (uid) {
+                url += '?uid=' + encodeURIComponent(uid);
+                if (nameProfile?.mode === '0') checkedName = nameProfile.name;
+                if (checkedName) url += '&name=' + encodeURIComponent(checkedName);
+            }
         }
         try {
             const res = await fetch(url, { cache: 'no-store' });
@@ -429,6 +620,10 @@
             if (json && json.rating) {
                 mm.rankFetched = true;
                 applyRankView(json.rating);
+            }
+            if (typeof json?.nameOk === 'boolean' && nameProfile.name === checkedName) {
+                updateNameCheck({ hidden: json.nameOk ? undefined : checkedName });
+                renderNameNotice();
             }
         } catch (_) {
             applyStats(0); // 失敗してもロビーを壊さない（0人表示 = 人数行を出さない）

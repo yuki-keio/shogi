@@ -96,8 +96,18 @@ async function verify(token: string, secret: string, nowMs: number): Promise<unk
 // ":" は base64url に無い文字なので、座席のトークンや引換券の署名と同じ値にはならない。
 // 🔴 TOKEN_SECRET を作り直すと全員の符号が変わり、端末に残ったブロックが黙って効かなくなる
 export async function blockKey(uid: string, secret: string): Promise<string> {
+  return shortHmac(`block:${uid}`, secret);
+}
+
+// 1つの接続元から審査に送った名前を数えるための符号（name_review.ts）。日付を混ぜて日ごとに変える。
+// 鍵が無いと元のアドレスには戻せない
+export async function clientDayKey(network: string, day: string, secret: string): Promise<string> {
+  return shortHmac(`name-client:${day}:${network}`, secret);
+}
+
+async function shortHmac(text: string, secret: string): Promise<string> {
   const key = await hmacKey(secret);
-  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(`block:${uid}`)));
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(text)));
   let hex = "";
   for (const b of sig.subarray(0, 8)) hex += b.toString(16).padStart(2, "0");
   return hex;

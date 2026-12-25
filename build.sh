@@ -150,10 +150,6 @@ write_headers() {
 /${ONLINE_JS_BUNDLED}
   Cache-Control: public, max-age=31536000, immutable
 
-# 表示名のNG語フィルタ。/online/ でだけ読み込む
-/${NAME_FILTER_BUNDLED}
-  Cache-Control: public, max-age=31536000, immutable
-
 /${CSS_BUNDLED}
   Cache-Control: public, max-age=31536000, immutable
 
@@ -243,20 +239,16 @@ mkdir -p "$DIST_DIR"
 minify_css style.css "$DIST_DIR/style.staged.css"
 minify_js ai-worker.js "$DIST_DIR/ai-worker.staged.js"
 minify_js yaneuraou-worker.js "$DIST_DIR/yaneuraou-worker.staged.js"
-# NG語フィルタは書き換えが無いので、この時点で minify してハッシュを採ってよい
-minify_js name-filter.js "$DIST_DIR/name-filter.staged.js"
 
 CSS_HASH=$(hash_file "$DIST_DIR/style.staged.css" | cut -c1-8)
 AI_WORKER_HASH=$(hash_file "$DIST_DIR/ai-worker.staged.js" | cut -c1-8)
 YANEURAOU_WORKER_HASH=$(hash_file "$DIST_DIR/yaneuraou-worker.staged.js" | cut -c1-8)
-NAME_FILTER_HASH=$(hash_file "$DIST_DIR/name-filter.staged.js" | cut -c1-8)
 # qrcode.js は配布物が既に minify 済み（かけ直しても 40 バイトしか減らない）のでそのまま配る
 QR_HASH=$(hash_file qrcode.js | cut -c1-8)
 
 CSS_BUNDLED="style.${CSS_HASH}.css"
 AI_WORKER_BUNDLED="ai-worker.${AI_WORKER_HASH}.js"
 YANEURAOU_WORKER_BUNDLED="yaneuraou-worker.${YANEURAOU_WORKER_HASH}.js"
-NAME_FILTER_BUNDLED="name-filter.${NAME_FILTER_HASH}.js"
 QR_BUNDLED="qrcode.${QR_HASH}.js"
 
 # 詰将棋の詰み探索だけは TypeScript を束ねてから配る。
@@ -340,7 +332,6 @@ rm -f "$NICKNAME_STAGED"
 mv "$DIST_DIR/style.staged.css" "$DIST_DIR/$CSS_BUNDLED"
 mv "$DIST_DIR/ai-worker.staged.js" "$DIST_DIR/$AI_WORKER_BUNDLED"
 mv "$DIST_DIR/yaneuraou-worker.staged.js" "$DIST_DIR/$YANEURAOU_WORKER_BUNDLED"
-mv "$DIST_DIR/name-filter.staged.js" "$DIST_DIR/$NAME_FILTER_BUNDLED"
 cp -f qrcode.js "$DIST_DIR/$QR_BUNDLED"
 
 # ドキュメントが /board/ や /online/ 配下でも解決できるよう、参照は先頭スラッシュ付きにする
@@ -423,7 +414,6 @@ node build-pages.mjs \
 	--css="$CSS_BUNDLED" \
 	--tsume-js="$TSUME_JS_BUNDLED" \
 	--online-js="$ONLINE_JS_BUNDLED" \
-	--name-filter-js="$NAME_FILTER_BUNDLED" \
 	--records-js="$RECORDS_PAGE_BUNDLED"
 
 # CACHE_NAME はビルドで書き換えない。名前を変えると activate で全捨てになり、
@@ -433,7 +423,6 @@ node build-pages.mjs \
 sed -E -i.bak "s#'/shogi(\\.[a-f0-9]{8})?\\.js'#'/${JS_BUNDLED}'#" "$DIST_DIR/service-worker.js"
 sed -E -i.bak "s#'/shogi-tsume(\\.[a-f0-9]{8})?\\.js'#'/${TSUME_JS_BUNDLED}'#" "$DIST_DIR/service-worker.js"
 sed -E -i.bak "s#'/online-match(\\.[a-f0-9]{8})?\\.js'#'/${ONLINE_JS_BUNDLED}'#" "$DIST_DIR/service-worker.js"
-sed -E -i.bak "s#'/name-filter(\\.[a-f0-9]{8})?\\.js'#'/${NAME_FILTER_BUNDLED}'#" "$DIST_DIR/service-worker.js"
 sed -E -i.bak "s#'/style(\\.[a-f0-9]{8})?\\.css'#'/${CSS_BUNDLED}'#" "$DIST_DIR/service-worker.js"
 sed -E -i.bak "s#'/ai-worker(\\.[a-f0-9]{8})?\\.js'#'/${AI_WORKER_BUNDLED}'#" "$DIST_DIR/service-worker.js"
 sed -E -i.bak "s#'/yaneuraou-worker(\\.[a-f0-9]{8})?\\.js'#'/${YANEURAOU_WORKER_BUNDLED}'#" "$DIST_DIR/service-worker.js"
@@ -445,7 +434,6 @@ assert_contains "$DIST_DIR/service-worker.js" "const CACHE_NAME = 'shogi-web-v1'
 assert_contains "$DIST_DIR/service-worker.js" "'/${JS_BUNDLED}'"
 assert_contains "$DIST_DIR/service-worker.js" "'/${TSUME_JS_BUNDLED}'"
 assert_contains "$DIST_DIR/service-worker.js" "'/${ONLINE_JS_BUNDLED}'"
-assert_contains "$DIST_DIR/service-worker.js" "'/${NAME_FILTER_BUNDLED}'"
 assert_contains "$DIST_DIR/service-worker.js" "'/${CSS_BUNDLED}'"
 assert_contains "$DIST_DIR/service-worker.js" "'/${TSUME_SOLVER_BUNDLED}'"
 # 先読みリストにWASMを戻さないこと。戻すと、AIを一切使わない詰将棋・だれかと対戦の
@@ -472,7 +460,6 @@ for hashed in \
 	"$DIST_DIR/$JS_BUNDLED" \
 	"$DIST_DIR/$TSUME_JS_BUNDLED" \
 	"$DIST_DIR/$ONLINE_JS_BUNDLED" \
-	"$DIST_DIR/$NAME_FILTER_BUNDLED" \
 	"$DIST_DIR/$CSS_BUNDLED" \
 	"$DIST_DIR/$AI_WORKER_BUNDLED" \
 	"$DIST_DIR/$YANEURAOU_WORKER_BUNDLED" \

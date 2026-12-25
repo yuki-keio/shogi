@@ -22,7 +22,6 @@ const ASSETS_TO_CACHE = [
     '/shogi-tsume.js',
     // だれかと対戦のロジック。/online/ でだけ読み込む
     '/online-match.js',
-    '/name-filter.js',
     // 待機中の詰めチャレンジの出題データ(/tsume/challenge.json)はここに入れない。
     // あの盤はマッチング用のWebSocketがつながって初めて出るので、オフラインでは表示されない＝
     // 先読みしても使い道が無く、/online/ を開かない人にも配ることになるだけ。

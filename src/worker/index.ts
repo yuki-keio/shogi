@@ -16,7 +16,8 @@ import {
 } from "./backup";
 import { loadView } from "./rating_store";
 import { deviceKind } from "./game_record";
-import { maskBadWords } from "./name_filter";
+import { checkName, isNameShown, pruneNameReview, resolveDisplayName } from "./name_review";
+import { notifyDiscord } from "./notify";
 import { isGeneratedName } from "../nickname/words";
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from "./room";
 import { callRoom } from "./room_call";
@@ -108,6 +109,11 @@ const RATE_MAX_QUEUE = 10;
 const RATE_MAX_STATS = 30;
 // COM戦の結果。券が出るのは60秒に1枚なので、正当な利用がこの数に届くことはない
 const RATE_MAX_BOT_RESULT = 20;
+// 名前の確認。学校など多人数が同じIPから来る。断っても画面は使える名前として扱い、対局に入るときに判定する
+const RATE_MAX_NAME_CHECK = 60;
+const NAME_CHECK_MAX_BYTES = 2048;
+// 名前の確認に返事をするまでの時間。審査が終わっていなければ途中までの結果で答える（画面は10秒で待つのをやめる）
+const NAME_CHECK_REPLY_MS = 8_000;
 // 棋譜は200手でも600バイト程度。桁で余裕を見た上限
 const BOT_RESULT_MAX_BYTES = 16 * 1024;
 // 控えは終局ごとに1回。学校など多人数が同じIPから来るので、ほかより緩くしてある
@@ -159,13 +165,14 @@ function isJsonRequest(request: Request): boolean {
   return type.split(";")[0].trim().toLowerCase() === "application/json";
 }
 
-// 表示名の唯一の入口（create / join / match の3経路すべてがここを通る）。
+// 表示名の文字を整える（create / join / match と名前の確認のすべてがここを通る）。
 // クライアントの値は信用しない（WS直叩き対策でサーバーが本命）。
+// 整えた名前を相手に出してよいかは、続けて resolveDisplayName（name_review.ts）が決める。
 //
 // 1. 自動生成の「〇〇の〇〇」は、語彙（src/nickname/words.ts）に完全一致するものだけ通す。
 //    語彙が閉じているので、日本語のNG語リストを持たずに済んでいる（設計書 §5.6）。
-// 2. それ以外は設計書 §5.3 の順序: 許可文字（半角英数字と _ - .）以外を除去 → 10文字 →
-//    NG語の伏せ字化。日本語で好きな名前を名乗ろうとしても、ここで全部落ちて null になる。
+// 2. それ以外は許可文字（半角英数字と _ - .）以外を除去 → 10文字に切る。
+//    日本語で好きな名前を名乗ろうとしても、ここで全部落ちて null になる。
 function normalizeDisplayName(name: unknown): string | null {
   if (typeof name !== "string") return null;
   let s: string;
@@ -175,9 +182,7 @@ function normalizeDisplayName(name: unknown): string | null {
     s = name;
   }
   if (isGeneratedName(s)) return s;
-  s = s.replace(/[^A-Za-z0-9_\-.]/g, "").slice(0, 10);
-  s = maskBadWords(s);
-  return s || null;
+  return s.replace(/[^A-Za-z0-9_\-.]/g, "").slice(0, 10) || null;
 }
 
 // Missing/unknown -> "sente" so pre-feature clients keep today's behavior.
@@ -270,14 +275,20 @@ async function handleApi(
 
   // GET /api/match/ws — join the matchmaking queue (WebSocket upgrade).
   if (segments[1] === "match" && segments.length === 3 && segments[2] === "ws") {
-    return handleMatchWs(request, env);
+    return handleMatchWs(request, env, ctx);
   }
 
   // GET /api/online-stats — approximate 「N人が対局中」 counter for the lobby.
   // ?uid= が付いているときだけ、その人の実力値も一緒に返す（通信を増やさないため
   // ロビーの取得口に相乗りさせている。30秒ごとのポーリングには付けないこと）。
+  // &name= も付いていれば、その名前が相手に出るかを nameOk で返す。
   if (segments[1] === "online-stats" && segments.length === 2) {
     return handleOnlineStats(request, env);
+  }
+
+  // POST /api/name-check — 名前を決めたときに、使える名前かを返す。
+  if (segments[1] === "name-check" && segments.length === 2) {
+    return handleNameCheck(request, env, ctx);
   }
 
   // POST /api/bot-result — COM戦の結果申告（棋譜つき）。
@@ -302,7 +313,7 @@ async function handleApi(
     if (request.method !== "POST") {
       return errorResponse(405, "method_not_allowed", "Use POST");
     }
-    return handleCreateRoom(request, env);
+    return handleCreateRoom(request, env, ctx);
   }
 
   // /api/rooms/{code}/{action}
@@ -345,10 +356,11 @@ async function handleApi(
       return errorResponse(400, "bad_expected_revision", "Invalid expectedRevision");
     }
     const uid = body.uid;
+    const displayName = await resolveDisplayName(env, ctx, normalizeDisplayName(body.displayName), ip);
     const result = await callRoom(env.MATCH_ROOM, roomCode, "join", (room) =>
       room.join({
         uid,
-        displayName: normalizeDisplayName(body.displayName),
+        displayName,
         expectedRevision: body.expectedRevision as number | undefined,
       }),
     );
@@ -488,7 +500,7 @@ async function handleApi(
 // the edge work: validation, rate limiting, display-name normalization, then
 // forwards the upgrade with x-mm-* identity headers (the same pattern as the
 // room WebSocket route). The name is percent-encoded to stay header-safe.
-async function handleMatchWs(request: Request, env: Env): Promise<Response> {
+async function handleMatchWs(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
     return errorResponse(400, "bad_request", "Expected WebSocket upgrade");
   }
@@ -517,7 +529,7 @@ async function handleMatchWs(request: Request, env: Env): Promise<Response> {
     }
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
-  const name = normalizeDisplayName(url.searchParams.get("name"));
+  const name = await resolveDisplayName(env, ctx, normalizeDisplayName(url.searchParams.get("name")), ip);
   const headers = new Headers(request.headers);
   headers.set("x-mm-uid", uid);
   if (name) headers.set("x-mm-name", encodeURIComponent(name));
@@ -569,12 +581,35 @@ async function handleOnlineStats(request: Request, env: Env): Promise<Response> 
   const headers = request.headers.get("Sec-Fetch-Site") === "same-origin"
     ? { "Set-Cookie": backupCookie(uid) }
     : undefined;
-  try {
-    return jsonResponse({ playing, rating: await loadView(env.DB, uid) }, { headers });
-  } catch {
-    // 実力値が引けなくても人数表示は壊さない
-    return jsonResponse({ playing }, { headers });
+  const name = url.searchParams.get("name");
+  // 実力値や名前の判定が引けなくても人数表示は壊さない（値が undefined の項目は JSON に載らない）
+  const [rating, nameOk] = await Promise.all([
+    loadView(env.DB, uid).catch(() => undefined),
+    name === null ? undefined : isNameShown(env, normalizeDisplayName(name)),
+  ]);
+  return jsonResponse({ playing, rating, nameOk }, { headers });
+}
+
+// 名前を決めたときの確認。判定の中身は name_review.ts（ここは入口の作法だけ）
+async function handleNameCheck(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const deadline = Date.now() + NAME_CHECK_REPLY_MS;
+  if (request.method !== "POST") {
+    return errorResponse(405, "method_not_allowed", "Use POST");
   }
+  if (!isJsonRequest(request)) {
+    return errorResponse(415, "unsupported_media_type", "Use application/json");
+  }
+  const length = Number(request.headers.get("Content-Length") ?? "0");
+  if (Number.isFinite(length) && length > NAME_CHECK_MAX_BYTES) {
+    return errorResponse(400, "bad_request", "Payload too large");
+  }
+  const body = await parseJsonBody<{ name?: unknown; rejected?: unknown }>(request);
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  if (isRateLimited(`name-check:${ip}`, Date.now(), RATE_MAX_NAME_CHECK)) {
+    return errorResponse(429, "rate_limited", "Too many checks; try again later");
+  }
+  if (!body) return errorResponse(400, "bad_json", "Invalid JSON body");
+  return jsonResponse(await checkName(env, ctx, normalizeDisplayName(body.name), body.rejected, ip, deadline));
 }
 
 async function handleBackup(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -666,7 +701,7 @@ async function handleBotResultRequest(request: Request, env: Env): Promise<Respo
   return resultResponse(result);
 }
 
-async function handleCreateRoom(request: Request, env: Env): Promise<Response> {
+async function handleCreateRoom(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const now = Date.now();
   // Read the body before rate limiting so the request stream is always consumed.
   const body = await parseJsonBody<{
@@ -686,13 +721,13 @@ async function handleCreateRoom(request: Request, env: Env): Promise<Response> {
   if (!body || !isValidUid(body.uid)) {
     return errorResponse(400, "bad_request", "uid is required");
   }
-  const displayName = normalizeDisplayName(body.displayName);
   const sidePref = normalizeSidePref(body.side);
   const tc = normalizeTimeControl(body.tc);
   if (!tc) return errorResponse(400, "bad_time_control", "Invalid time control");
   const handicap = normalizeHandicapSettings(body.handicap, body.handicap_by);
   if (!handicap) return errorResponse(400, "bad_handicap", "Invalid handicap");
   const uid = body.uid;
+  const displayName = await resolveDisplayName(env, ctx, normalizeDisplayName(body.displayName), ip);
 
   // Retry on the astronomically unlikely room-code collision.
   for (let attempt = 0; attempt < 8; attempt++) {
@@ -825,32 +860,6 @@ async function notifyOrca(env: Env, id: number): Promise<void> {
   }
 }
 
-// ---- operator alerts ---------------------------------------------------------------
-
-async function notifyDiscord(env: Env, title: string, message: string): Promise<void> {
-  const url = env.DISCORD_WEBHOOK_URL;
-  if (!url) return;
-  try {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        embeds: [
-          {
-            title,
-            description: message.slice(0, 1900),
-            color: 0x9a3b00,
-            timestamp: new Date().toISOString(),
-          },
-        ],
-      }),
-    });
-    if (!res.ok) console.error("discord webhook failed:", res.status);
-  } catch (e) {
-    console.error("discord webhook error:", e);
-  }
-}
-
 // ---- entry ------------------------------------------------------------------------
 
 export default {
@@ -868,8 +877,9 @@ export default {
     return env.ASSETS.fetch(request);
   },
 
-  // 定期実行は詰将棋のジョブの起動だけ（wrangler.jsonc の triggers）。予定を足すときは controller.cron で振り分ける
+  // 定期実行は1日1回だけ（wrangler.jsonc の triggers）。予定を足すときは controller.cron で振り分ける
   async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    await pruneNameReview(env.DB, Date.now()).catch((e) => console.error("name review prune failed:", String(e)));
     if (!env.GITHUB_DISPATCH_TOKEN) {
       console.log("tsume dispatch skipped: GITHUB_DISPATCH_TOKEN is not set");
       return;

@@ -1,5 +1,5 @@
 {
-  "_comment": "表示名フィルタのケーステーブル。サーバー版 src/worker/name_filter.ts とクライアント版 name-filter.js が同じ挙動になることを担保する唯一のソース。test/name_filter.spec.ts が読む。移植元は web_othello の dev/name_filter_cases.json（JS版とPython版のパリティ用）で、日本語だけのNGケースは JP_WORDS 辞書を移植していないため spec 側でスキップしている。",
+  "_comment": "表示名のNG語の辞書（src/worker/name_filter.ts）のケーステーブル。test/name_filter.spec.ts が読む。移植元は web_othello の dev/name_filter_cases.json で、日本語だけのNGケースは JP_WORDS 辞書を移植していないため spec 側でスキップしている。",
   "ng": [
     "fuck", "FUCK", "fuck123", "xXfuckXx", "fuckyou",
     "fvck", "fcuk", "fuk", "f@ck", "fxck", "phuck",
@@ -13,7 +13,7 @@
     "rape123", "rapist1", "molester", "incest", "pedosan",
     "sexmaster", "sexy1", "cocksucker", "blowjob", "jizz", "masturbate",
     "suicide", "kys", "kysplease", "piss", "twat", "shemale",
-    "stupid", "idiot", "retard99", "midget", "autist",
+    "stupid", "idiot", "retard99", "midget",
     "fuuuck", "kussso", "shiiine",
     "shine", "SHINE", "sh1ne", "shine7", "shine123", "ｓｈｉｎｅ", "shi-ne", "shinee",
     "sine", "s1ne", "die", "d1e", "die7",
@@ -71,16 +71,5 @@
     "必死", "残念", "元気", "つよい", "セロリ",
     "Yuki★", "☆Star☆",
     "xxxx", "xxxxxxxxxx", "kkkk", "xxxxx"
-  ],
-  "output": [
-    ["kusoyaro", "****yaro"],
-    ["fuck123", "****123"],
-    ["xXfuckXx", "xX****Xx"],
-    ["shine", "*****"],
-    ["shine7", "******"],
-    ["死ね太郎", "****"],
-    ["unkoman", "****man"],
-    ["x4nex", "x***x"],
-    ["4neyo", "***yo"]
   ]
 }
