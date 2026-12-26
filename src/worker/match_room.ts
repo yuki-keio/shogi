@@ -32,6 +32,7 @@ import type {
 import type { Env } from "./env";
 import { QUICK_RESIGN_MAX_MOVES, type Score } from "./rating";
 import { applyMatchRating, type PlayerBefore } from "./rating_store";
+import { saveStrategies } from "./strategies";
 import { detectLines, FP_CANDIDATE, FP_NONE, parseLineConfig, wakeScorer } from "./fairplay";
 import {
   appendPly,
@@ -728,6 +729,11 @@ export class MatchRoom extends DurableObject<Env> {
       return;
     }
     if (config) await this.applyFairplay(config, row, meta, windows, nowMs);
+    try {
+      await saveStrategies(this.env.DB, { sente: row.sente_uid, gote: row.gote_uid! }, moves);
+    } catch (e) {
+      console.warn(`[STRATEGY] save failed: ${String(e)}`);
+    }
   }
 
   /**

@@ -405,6 +405,7 @@
         nameRefused = null;
         nameNews = { text: '表示名を変更しました', look: 'ok' };
         updateNameCheck({ sending: undefined, untold: undefined, hidden: undefined });
+        sendRankProfile();
     }
 
     function dismissNameInvitation() {

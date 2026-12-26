@@ -341,6 +341,15 @@ export function jstDateKey(nowMs: number): string {
   return new Date(nowMs + 9 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
+const WEEK_MS = 7 * 24 * 3600 * 1000;
+/** 1970-01-05（月）0:00 JST */
+const FIRST_MONDAY_MS = 313_200_000;
+
+/** 月曜0時（日本時間）で区切った週の通し番号 */
+export function weekNo(nowMs: number): number {
+  return Math.floor((nowMs - FIRST_MONDAY_MS) / WEEK_MS);
+}
+
 /** 対人戦の連戦カウント用の鍵。どちらから見ても同じ文字列になるよう辞書順で固定する */
 export function pairKey(uidA: string, uidB: string): string {
   return uidA <= uidB ? `${uidA}|${uidB}` : `${uidB}|${uidA}`;

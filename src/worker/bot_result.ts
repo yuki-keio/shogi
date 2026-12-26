@@ -27,7 +27,7 @@ import {
   type RatingView,
   type Score,
 } from "./rating";
-import { applyBotRating, botGamesToday, loadPlayer } from "./rating_store";
+import { applyBotRating, botGamesToday, loadPlayer, touchPlayer } from "./rating_store";
 import { verifyBotTicket } from "./token";
 
 export type BotResultOutcome = {
@@ -105,6 +105,7 @@ export async function handleBotResult(
   // 初段より上はCOM戦では一切動かない。券は消費しない
   // （best_rank は下がらないので、あとで使い回されても結果は同じ）。
   if (rank > BOT_RATED_MAX_RANK) {
+    await touchPlayer(env.DB, ticket.uid, nowMs).catch((e) => console.error("touch player failed:", String(e)));
     return {
       ok: true,
       outcome: { rated: false, skipped: "frozen", rating: currentView, ratingDelta: 0, promotedTo: null },

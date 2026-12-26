@@ -1657,6 +1657,21 @@ function setRankHidden(hidden) {
     document.documentElement.classList.toggle('rank-hidden', hidden);
     if (showRankCheckbox) showRankCheckbox.checked = !hidden;
     matchmakingBridge.onRankHiddenChange?.(hidden);
+    sendRankProfile();
+    // 控えに古い設定が残っていると、保存データが消えて戻したときに表示へ戻ってしまう
+    requestBackupSync();
+}
+
+/** ランキングに出す名前と表示設定をサーバーに伝える。届かなくても、次に相手を探したときにそろう */
+function sendRankProfile() {
+    const uid = storedOnlineUid();
+    if (!uid) return;
+    fetch(ONLINE_API_BASE + '/rank-profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uid, hidden: isRankHidden(), name: getStoredPlayerName() }),
+        keepalive: true,
+    }).catch(() => {});
 }
 
 /**

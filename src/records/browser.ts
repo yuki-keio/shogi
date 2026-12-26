@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { initialize, getSummary, getTsumeSummary, getGames, applyBackupProfile, restoreRecords } from './store.ts';
-import { detectLostStorage, postBackup } from './backup.ts';
+import { initialize, getSummary, getTsumeSummary, getGames, applyBackupProfile, restoreRecords, syncBackup } from './store.ts';
+import { detectLostStorage, postBackup, UID_KEY } from './backup.ts';
 import { emptyCounts, gameHandicapLabel } from './model.ts';
 import { WAZA_CATALOG, articlePath, statisticsPath } from './catalog.ts';
 import { finalBoardSvg } from './final_board.ts';
@@ -125,7 +125,21 @@ el('settings-icon').addEventListener('click', () => { rank.checked = !hiddenRank
 rank.addEventListener('change', () => {
   try { localStorage.setItem('shogi_rank_hidden', rank.checked ? '0' : '1'); } catch { /* The visible setting still works for this page. */ }
   document.querySelectorAll<HTMLElement>('.opponent-rating').forEach(node => { node.hidden = !rank.checked; });
+  sendRankHidden();
 });
+const storedUid = () => { try { return localStorage.getItem(UID_KEY); } catch { return null; } };
+// shogi.js の setRankHidden と同じく、設定をサーバーに伝えて控えも更新する
+function sendRankHidden() {
+  const uid = storedUid();
+  if (!uid) return;
+  void fetch('/api/rank-profile', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ uid, hidden: !rank.checked }),
+    keepalive: true,
+  }).catch(() => {});
+  void syncBackup(uid, () => uid).catch(() => false);
+}
 window.addEventListener('storage', e => {
   if (e.key === 'shogi_rank_hidden') {
     rank.checked = !hiddenRank();

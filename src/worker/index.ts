@@ -14,7 +14,7 @@ import {
   pruneInactiveBackups,
   saveBackup,
 } from "./backup";
-import { loadView } from "./rating_store";
+import { loadView, saveRankProfile } from "./rating_store";
 import { deviceKind } from "./game_record";
 import { checkName, isNameShown, pruneNameReview, resolveDisplayName } from "./name_review";
 import { notifyDiscord } from "./notify";
@@ -112,6 +112,7 @@ const RATE_MAX_BOT_RESULT = 20;
 // 名前の確認。学校など多人数が同じIPから来る。断っても画面は使える名前として扱い、対局に入るときに判定する
 const RATE_MAX_NAME_CHECK = 60;
 const NAME_CHECK_MAX_BYTES = 2048;
+const RATE_MAX_RANK_PROFILE = 20;
 // 名前の確認に返事をするまでの時間。審査が終わっていなければ途中までの結果で答える（画面は10秒で待つのをやめる）
 const NAME_CHECK_REPLY_MS = 8_000;
 // 棋譜は200手でも600バイト程度。桁で余裕を見た上限
@@ -289,6 +290,11 @@ async function handleApi(
   // POST /api/name-check — 名前を決めたときに、使える名前かを返す。
   if (segments[1] === "name-check" && segments.length === 2) {
     return handleNameCheck(request, env, ctx);
+  }
+
+  // POST /api/rank-profile — ランキングに出す名前と表示設定を、変えたときに受け取る。
+  if (segments[1] === "rank-profile" && segments.length === 2) {
+    return handleRankProfile(request, env, ctx);
   }
 
   // POST /api/bot-result — COM戦の結果申告（棋譜つき）。
@@ -530,13 +536,18 @@ async function handleMatchWs(request: Request, env: Env, ctx: ExecutionContext):
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
   const name = await resolveDisplayName(env, ctx, normalizeDisplayName(url.searchParams.get("name")), ip);
+  const rankHidden = url.searchParams.get("hr") === "1";
+  ctx.waitUntil(
+    saveRankProfile(env.DB, uid, { hidden: rankHidden, name })
+      .catch((e) => console.error("rank profile save failed:", String(e))),
+  );
   const headers = new Headers(request.headers);
   headers.set("x-mm-uid", uid);
   if (name) headers.set("x-mm-name", encodeURIComponent(name));
   else headers.delete("x-mm-name");
   headers.set("x-mm-bot", url.searchParams.get("bot") === "0" ? "0" : "1");
   // hr=1 = この人は段級位を出さない設定。相手に渡す値を Matchmaker が null にする
-  headers.set("x-mm-hr", url.searchParams.get("hr") === "1" ? "1" : "0");
+  headers.set("x-mm-hr", rankHidden ? "1" : "0");
   // v=2 = 2026-10-18 以降の画面。COMまでの秒数を段級位で変えてよいかを Matchmaker が見分ける
   headers.set("x-mm-v", url.searchParams.get("v") === "2" ? "2" : "1");
   // 対局記録用の端末の種類。t=1 = 画面がタッチ端末（iPad は Mac と同じ名乗り方をするので見分けに使う）
@@ -610,6 +621,26 @@ async function handleNameCheck(request: Request, env: Env, ctx: ExecutionContext
   }
   if (!body) return errorResponse(400, "bad_json", "Invalid JSON body");
   return jsonResponse(await checkName(env, ctx, normalizeDisplayName(body.name), body.rejected, ip, deadline));
+}
+
+async function handleRankProfile(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  if (request.method !== "POST") {
+    return errorResponse(405, "method_not_allowed", "Use POST");
+  }
+  const body = await parseJsonBody<{ uid?: unknown; hidden?: unknown; name?: unknown }>(request);
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  if (isRateLimited(`rank-profile:${ip}`, Date.now(), RATE_MAX_RANK_PROFILE)) {
+    return errorResponse(429, "rate_limited", "Too many updates; try again later");
+  }
+  // hidden を必須にする。名前だけを受けると、非表示の設定がまだ届いていない人の名前が載ってしまう
+  if (!body || !isValidUid(body.uid) || typeof body.hidden !== "boolean") {
+    return errorResponse(400, "bad_request", "uid and hidden are required");
+  }
+  const name = body.name === undefined
+    ? undefined
+    : await resolveDisplayName(env, ctx, normalizeDisplayName(body.name), ip);
+  await saveRankProfile(env.DB, body.uid, { hidden: body.hidden, name });
+  return jsonResponse({ ok: true });
 }
 
 async function handleBackup(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
