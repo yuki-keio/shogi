@@ -12,11 +12,11 @@ const ARTICLE_PLACEHOLDER = '例：図と説明が合っていない、この説
 // 背の低い画面では入力欄を縮め、「送信する」がスクロールしないと見えない状態を避ける。
 // 閉じるボタンを文字の ✕ にしないのは、初めて開くときにその字を探すフォント検索で反応が遅れるため
 const STYLE = `
-#feedback-dialog{width:430px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 140px);box-sizing:border-box;padding:20px 22px 22px;border-color:#7d5e3e40;border-radius:16px;background:linear-gradient(135deg,#faf8f3,#f5f0e8);box-shadow:0 20px 48px #140c0761;overscroll-behavior:contain}
+#feedback-dialog{width:430px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 140px);box-sizing:border-box;padding:20px 22px 22px;border:1px solid #7d5e3e40;border-radius:16px;font-family:"Yuji Syuku",serif;line-height:1.65;color:#5c3d2e;background:linear-gradient(135deg,#faf8f3,#f5f0e8);box-shadow:0 20px 48px #140c0761;overscroll-behavior:contain}
 #feedback-dialog::backdrop{background:#180e0899}
 #feedback-dialog .fb-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px;margin-bottom:14px;border-bottom:2px solid #d4c4a8}
 #feedback-dialog h2{margin:0;font-size:20px}
-#feedback-dialog .fb-close{flex:none;width:36px;height:36px;padding:0;border:1px solid #c4b5a0;border-radius:50%;background:#fff;color:#5c3d2e;font-size:16px;line-height:1}
+#feedback-dialog .fb-close{display:grid;place-items:center;flex:none;width:36px;height:36px;padding:0;border:1px solid #c4b5a0;border-radius:50%;background:#fff;color:#5c3d2e;font-size:16px;line-height:1}
 #feedback-dialog .fb-close:hover{background:#f5f0e8;border-color:#5c3d2e}
 #feedback-dialog .fb-lead{font:13px/1.8 var(--reading-font);color:#7a5c47;margin:0 0 12px}
 #feedback-dialog .fb-target{display:flex;width:fit-content;max-width:100%;box-sizing:border-box;align-items:center;gap:6px;margin:0 0 12px;padding:5px 12px;border:1px solid #e0d0b6;border-radius:999px;background:#fff;font:13px var(--reading-font);color:#6b4a30}

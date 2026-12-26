@@ -1,181 +1,331 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Safari対策：枠線つき要素の斜め・円形グラデーションが白く抜けるため、背景を枠線の外側から敷く（index.html と同じ）。消さないこと */
 *,::before,::after{background-origin:border-box!important}
-*{box-sizing:border-box}html{color-scheme:light;background:#f1f1f1}body.records-page{margin:0;padding:20px 0 32px;font-family:"Yuji Syuku",serif;background:linear-gradient(135deg,#f5f5f5,#eaeaea);min-height:100vh;line-height:1.65}a{color:inherit}button,input{font:inherit}button,a{-webkit-tap-highlight-color:transparent}button{cursor:pointer}[hidden]{display:none!important}input:focus-visible{outline:3px solid #b7752d;outline-offset:3px}.records-page #game-container{margin:auto;padding:20px 50px 24px;border-radius:20px;background:#fff}.records-page .title-row{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px;align-items:center;text-align:center;max-width:476px;margin:0 auto 22px}.records-page #mode-tabs{display:flex;border-bottom:1px solid #ddd6ce;margin-bottom:25px;padding-bottom:12px}.records-page .mode-tab{flex:1;min-width:0;text-align:center;text-decoration:none;color:#786652;font-size:16px;padding:9px 2px;white-space:nowrap}.records-page .mode-tab:hover{color:#9a3b00}.records-page .menu-icon-btn,.records-page .settings-icon-btn{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border:0;border-radius:50%;background:none;color:#5c3d2e;padding:0;position:relative}.records-page .menu-icon-btn{left:-7px}.records-page .menu-icon-btn svg{width:28px;height:28px}.records-page .settings-icon-btn{justify-self:end;right:-7px;color:#2b1d15}.records-page .settings-icon-btn svg{width:33px;height:33px}.records-page .menu-anchor{position:relative}.records-page .menu-panel{position:absolute;top:calc(100% + 5px);left:-7px;min-width:195px;z-index:5;background:#fff;border:1px solid #dfd4c4;border-radius:10px;padding:7px;box-shadow:0 6px 20px #5c3d2e20;text-align:left}.records-page .menu-panel :is(a,button){display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;padding:12px;border:0;background:none;color:inherit;text-align:left;text-decoration:none;font-size:14px}.records-page .menu-panel svg{width:18px;height:18px;flex:none}.records-page .menu-panel :is(a,button):hover{background:#faf5ed}.records-page .square{display:flex;align-items:center;justify-content:center;aspect-ratio:1;border:1px solid #927653}.records-page .piece{display:flex;align-items:center;justify-content:center;clip-path:polygon(50% 0,90% 20%,95% 100%,5% 100%,10% 20%);background:linear-gradient(160deg,#fff8d8,#f4e1a8);color:#28241f;font-family:"Yuji Syuku",serif;font-weight:700;border-bottom:3px solid #805b32;padding-top:3px;width:90%;height:90%;line-height:1}.records-page .piece.gote{transform:rotate(180deg)}.records-page .piece.promoted{color:#e60033}.records-page .sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}.records-page dialog{border:1px solid #d9c7ae;border-radius:14px;padding:24px;max-width:calc(100vw - 32px);color:#5c3d2e}.records-page dialog::backdrop{background:#0005}.records-page dialog h2{font-size:21px;margin:0 0 18px}.records-page #record-settings label{font-family:var(--reading-font);font-size:14px;display:flex;align-items:center;gap:9px;min-height:44px}.records-page #record-settings button{min-height:42px;border:1px solid #d8c6aa;background:#f7f0e5;color:#6b4a30;border-radius:8px;padding:8px 20px}.records-page #record-settings form{margin-top:18px;text-align:right}
-@media(max-width:600px){body.records-page{padding-top:20px}.records-page #game-container{padding:15px}.records-page .title-row{grid-template-columns:40px minmax(0,1fr) 40px;gap:6px;margin-bottom:18px}.records-page .menu-icon-btn,.records-page .settings-icon-btn{width:40px;height:40px}.records-page .menu-icon-btn svg{width:25px;height:25px}.records-page .settings-icon-btn svg{width:29px;height:29px}.records-page .mode-tab{font-size:15px}.records-page #mode-tabs{margin-bottom:25px}}@media(max-width:359px){.records-page .mode-tab{font-size:13px}.records-page #game-container{padding:15px 12px 12px}.records-page .title-row{padding:0 7px}}
-body.records-page{color:#5c3d2e;--reading-font:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN",Meiryo,sans-serif}
-.records-page #game-container{width:580px;max-width:calc(100vw - 28px);box-sizing:border-box}
-.records-page #header-area{flex:none}
-.records-page .site-title{font-size:2.5em;font-weight:700;color:#9d4829;text-shadow:2px 2px 4px #0000001a;text-decoration:none;line-height:normal;white-space:nowrap}
-.records-page .page-main{width:476px;max-width:100%;text-align:left;padding:0 0 13px}
-.records-page .page-heading{margin:7px 0 18px}
-.records-page .page-heading :is(h1,h2){font-size:25px;line-height:1.4;color:#5c3d2e;margin:0}
-.records-page .quiet-link{font-size:13px;color:#885333;text-decoration:none;display:inline-flex;align-items:center;min-height:40px;white-space:nowrap}
-.records-page .quiet-link:hover{color:#9a3b00;text-decoration:underline}
-.records-page .text-button{font-family:inherit;border:0;background:none;cursor:pointer;padding:0}
-.records-page .record-modes{display:flex;gap:6px;margin-bottom:15px}
-.records-page .record-modes button{flex:1;border:1px solid #d4c4a8;border-radius:8px;min-height:39px;background:#f5f0e8;font-family:inherit;font-size:14px;color:#6b5543;cursor:pointer;padding:6px 8px;white-space:nowrap;transition:background .15s}
-.records-page .record-modes button[aria-pressed=true],.records-page .record-modes button[aria-selected=true]{background:linear-gradient(180deg,#9a3b00,#7a2b00);border-color:#853304;color:#fff;font-weight:700;box-shadow:0 2px 5px #9a3b0029}
-.records-page .record-total{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:12px 0 14px;margin:0 0 24px;background:linear-gradient(135deg,#faf8f3,#f5f0e8);border:1px solid #e1d4bf;border-radius:10px}
-.records-page .record-total div{padding:0 13px;text-align:center;border-left:1px solid #e0d4c2}
-.records-page .record-total div:first-child{border:0}
-.records-page .record-total dt{font-size:12px;color:#786652}
-.records-page .record-total dd{font-size:32px;font-weight:700;margin:0;line-height:1.45;font-variant-numeric:tabular-nums;color:#5c3d2e}
-.records-page .record-total small{font-size:13px;font-weight:400;margin-left:4px}
-.records-page .block-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:23px 0 6px}
-.records-page .block-heading h3{font-size:18px;margin:0;font-weight:700;color:#5c3d2e}
-.records-page .block-heading .quiet-link{font-size:12px;min-height:36px}
-.records-page .record-list{list-style:none;padding:0;margin:0;border-top:1px solid #e5daca}
-.records-page .record-row{display:grid;grid-template-columns:50px minmax(0,1fr) 12px;align-items:center;gap:11px;color:#5c3d2e;text-decoration:none;box-sizing:border-box;padding:14px 2px;border-bottom:1px solid #e5daca;min-height:89px}
-.records-page .record-row:hover{background:#faf5ed}
-.records-page .outcome{font-size:13px;color:#82715e;line-height:1.8;text-align:center}
-.records-page .outcome.win{color:#9a3b00;font-weight:700}
-.records-page .opponent{display:block;font-size:16px;font-weight:700;overflow-wrap:anywhere}
-.records-page .record-kind,.records-page .record-date{display:block;font:11px/1.65 var(--reading-font);color:#836e5b;margin-top:4px}
-.records-page .record-date{display:flex;flex-wrap:wrap;gap:1px 11px;color:#786652}
-.records-page .record-date>span{white-space:nowrap}
-.records-page .chevron{color:#ad9478;font-family:serif;font-size:25px}
-.records-page .tech-usage{padding:0;margin:0;list-style:none}
-.records-page .tech-usage li{display:grid;grid-template-columns:minmax(0,1fr) 44px 44px;align-items:stretch;min-height:57px;border-bottom:1px solid #eee6da}
-.records-page .usage-main{display:flex;align-items:center;min-width:0;color:#5c3d2e;text-decoration:none}
-.records-page .usage-main strong{font-size:16px;font-weight:700}
-.records-page .usage-count{font:13px var(--reading-font);font-weight:400;color:#786652;white-space:nowrap}
-.records-page .action-icon{display:flex;align-items:center;justify-content:center;color:#927356;text-decoration:none}
-.records-page .action-icon svg,.records-page .article-link svg{width:20px;height:20px;flex:none}
-.records-page .action-icon:hover,.records-page .usage-main:hover{color:#9a3b00;background:#faf5ed}
-.records-page .page-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-top:1px solid #ddcdb8;margin-top:32px;padding:0;background:linear-gradient(180deg,#faf7f1,transparent)}
-.records-page .page-tab{position:relative;display:flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:48px;padding:12px 2px;border:0;border-radius:0;background:transparent;color:#786652;font-size:12px;text-decoration:none;text-align:center;line-height:1.5;white-space:nowrap;transition:color .15s,background .15s}
-.records-page .page-tab.active{color:#913d0d;font-weight:700;background:linear-gradient(180deg,#f2e5d2,transparent)}
-.records-page .page-tab.active::before{content:"";position:absolute;top:-1px;left:0;right:0;height:3px;border-radius:2px;background:#9a3b00}
-.records-page a.page-tab:hover{color:#9a3b00;background:#f8f3eb}
-.records-page .breadcrumb{font:11px/1.8 var(--reading-font);color:#786652;margin:5px 0 20px}
-.records-page .breadcrumb a{color:inherit;text-decoration:none}
-.records-page .breadcrumb a:hover{text-decoration:underline}
-.records-page .article-heading{margin:0 0 20px}
-.records-page .article-heading h1{font-size:29px;line-height:1.5;color:#5c3d2e;text-shadow:none;margin:1px 0 2px}
-.records-page .article-kana{font:12px/1.8 var(--reading-font);color:#786652;margin:0}
-.records-page .article-kind{display:flex;align-items:center;justify-content:space-between;gap:10px;font:12px var(--reading-font);color:#786652;margin:0 0 7px}
-.records-page .tech-tag{display:inline-flex;align-items:center;min-height:26px;padding:0 11px;border:1px solid #e3cfa6;border-radius:13px;background:#faf1df;color:#8b4a17;text-decoration:none;white-space:nowrap}
-.records-page .tech-tag:hover{background:#f4e4c4;color:#9a3b00}
-.records-page .tech-subhead{font:700 18px/1.5 "Yuji Syuku",serif;color:#5c3d2e;margin:34px 0 4px}
-.records-page .tech-article p{font:15px/1.95 var(--reading-font);margin:10px 0 18px;color:#594b3f}
-.records-page .tech-article .article-kana{font-size:12px;color:#786652;margin:2px 0 0}
-.records-page .tech-article h2{font:700 19px/1.5 var(--reading-font);color:#5c3d2e;border-bottom:1px solid #ddceb7;padding-bottom:8px;margin:29px 0 14px}
-.records-page .tech-article ul{padding-left:22px;font:15px/1.95 var(--reading-font);color:#594b3f}
-.records-page .tech-article li{margin:10px 0}
-.records-page .board-example{margin:24px auto;width:min(100%,343px)}
-.records-page .diagram-coordinates{display:grid;grid-template-columns:repeat(var(--columns,5),1fr);padding:0 calc(20px + var(--frame-right,5px)) 4px var(--frame-left,5px);font:12px var(--reading-font);color:#786652;text-align:center}
-.records-page .diagram-wrap{display:grid;grid-template-columns:minmax(0,1fr) 20px;align-items:stretch}
-.records-page .diagram-board{display:grid;min-width:0;grid-template-columns:repeat(var(--columns,5),minmax(0,1fr));background:#dcb27c radial-gradient(circle,#e4bd8c 0%,#d4a86d 100%);border:solid #5c3d2e;border-width:var(--frame-top,5px) var(--frame-right,5px) var(--frame-bottom,5px) var(--frame-left,5px);box-sizing:border-box;box-shadow:0 2px 5px #0003}
-.records-page .diagram-ranks{display:grid;grid-template-rows:repeat(var(--rows,5),1fr);align-items:center;font:12px var(--reading-font);color:#786652;text-align:right;padding:var(--frame-top,5px) 0 var(--frame-bottom,5px)}
-.records-page .diagram-board .square{cursor:default}
-.records-page [data-waza-board] .diagram-board{cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none}
-.records-page [data-waza-board] .diagram-board .square{cursor:pointer}
-@media(hover:hover){.records-page [data-waza-board] .diagram-board:hover{box-shadow:0 2px 5px #0003,0 0 0 3px #c8873a66}}
-.records-page .diagram-board .square.marked{background:#ffe28a73}
-.records-page .diagram-board .piece{width:90%;height:90%;font-size:30px}
-.records-page .board-example figcaption{font:12px/1.8 var(--reading-font);color:#786652;text-align:center;margin:13px 0 0}
-.records-page .related{display:flex;flex-wrap:wrap;gap:6px 20px}
-.records-page .related a{font-size:14px;color:#9a3b00;text-decoration:none;padding:5px 0;min-height:34px;display:flex;align-items:center}
-.records-page .related a:hover{text-decoration:underline}
-.records-page .article-action{display:flex;justify-content:center;margin:28px 0 5px}
-.records-page .play-link{font:700 16px "Yuji Syuku",sans-serif;color:#fff;background:linear-gradient(180deg,#9a3b00,#7a2b00);border-radius:10px;box-shadow:0 4px 12px #9a3b0033;text-decoration:none;padding:12px 29px;min-height:46px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center}
-.records-page .personal-tech{padding:13px 16px;border:1px solid #e0d0b6;border-radius:9px;background:linear-gradient(135deg,#faf8f3,#f5f0e8);display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:24px}
-.records-page .personal-tech p{margin:0;font-size:12px;color:#786652}
-.records-page .personal-tech strong{font-size:18px;color:#5c3d2e}
-.records-page .tech-intro{font:13px/1.9 var(--reading-font);color:#786652;margin:0 0 16px}
-.records-page .tech-intro a{color:#9a3b00;text-underline-offset:3px}
-.records-page .tech-emblem{flex:none;width:72px;height:54px}
-.records-page .is-unused .tech-emblem{filter:grayscale(1);opacity:.45}
-.records-page .waza-tabs{display:flex;gap:6px;margin:0 0 16px}
-.records-page .waza-tabs a{flex:1;display:flex;align-items:center;justify-content:center;gap:5px;min-height:42px;border:1px solid #d4c4a8;border-radius:8px;background:#f5f0e8;color:#6b5543;font-size:15px;text-decoration:none;white-space:nowrap}
-.records-page .waza-tabs a small{font:11px var(--reading-font);color:#8d7b6b}
-.records-page .waza-tabs a[aria-current=page]{background:linear-gradient(180deg,#9a3b00,#7a2b00);border-color:#853304;color:#fff;font-weight:700;box-shadow:0 2px 5px #9a3b0029}
-.records-page .waza-tabs a[aria-current=page] small{color:#f3dcc8}
-.records-page .tech-rows{list-style:none;margin:10px 0 0;padding:0;border-top:1px solid #e5daca}
-.records-page .tech-row{display:grid;grid-template-columns:72px minmax(0,1fr) 10px;align-items:center;gap:12px;padding:12px 2px;border-bottom:1px solid #e5daca;color:#5c3d2e;text-decoration:none}
-.records-page .tech-row:hover{background:#faf5ed}
-.records-page .row-name{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 8px;font-size:17px;font-weight:700;line-height:1.5}
-.records-page .row-name small{font:11px var(--reading-font);color:#786652}
-.records-page .row-summary{display:block;text-wrap:pretty;font:12.5px/1.75 var(--reading-font);color:#594b3f;margin-top:2px}
-.records-page .row-usage{display:inline-flex;vertical-align:top;align-items:center;gap:5px;min-height:20px;margin-top:5px;padding:0 9px 0 6px;border:1px solid transparent;border-radius:10px;font:11.5px var(--reading-font);color:#786652}
-.records-page .row-usage.used{background:#f6ecd6;border-color:#e0cda4;color:#7a4a14;font-weight:700}
-.records-page .row-usage.used::before{content:"";width:7px;height:3px;border:solid currentColor;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
-.records-page .usage-bar{margin:0 0 4px;padding:12px 14px 13px;border:1px solid #e1d4bf;border-radius:10px;background:linear-gradient(135deg,#faf8f3,#f5f0e8)}
-.records-page .usage-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 6px}
-.records-page .usage-count{font-size:14px;margin:0;white-space:nowrap}
-.records-page .usage-count strong{font-size:20px;color:#9a3b00;margin:0 3px 0 8px}
-.records-page .usage-count span{font:12px var(--reading-font);color:#786652}
-.records-page .usage-meter{height:5px;border-radius:3px;background:#e9dfcf;margin-top:8px;overflow:hidden}
-.records-page .usage-meter span{display:block;width:0;height:100%;border-radius:3px;background:linear-gradient(90deg,#c08a3e,#9a3b00)}
-.records-page .usage-filter{display:flex;gap:4px}
-.records-page .usage-filter button{min-height:32px;padding:0 8px;border:1px solid #dccbb0;border-radius:16px;background:#fffdf9;color:#786652;font:12px var(--reading-font);white-space:nowrap}
-.records-page .usage-filter button[aria-pressed=true]{background:#5c3d2e;border-color:#5c3d2e;color:#fff}
-.waza-used .records-page #collection-personal[hidden]{display:block!important;visibility:hidden}
-.waza-used .records-page #personal-tech[hidden]{display:flex!important;visibility:hidden}
-.waza-used .records-page .row-usage[hidden]{display:inline-flex!important;visibility:hidden}
-.records-page .tech-article p a{color:#9a3b00;text-underline-offset:3px}
-.records-page .pros-cons{display:grid;gap:12px;margin:14px 0 6px}
-.records-page .pc-box{border:1px solid #e0d0b6;border-radius:10px;padding:12px 15px 4px;background:#fffdf9}
-.records-page .pc-box h3{display:flex;align-items:center;gap:9px;font:700 15px/1.65 var(--reading-font);margin:0 0 2px}
-.records-page .pc-mark{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;color:#fff;font:700 13px var(--reading-font)}
-.records-page .pc-good .pc-mark{background:#4a7c59}
-.records-page .pc-weak .pc-mark{background:#9a3b00}
-.records-page .tech-article .pc-box ul{margin:0;padding-left:20px;font-size:14px;line-height:1.85}
-.records-page .tech-article .pc-box li{margin:6px 0 10px}
-.records-page .try-play{margin:30px 0 5px;padding:18px 16px 20px;border:1px solid #e0d0b6;border-radius:12px;background:linear-gradient(135deg,#fdf8ef,#f7efe2);text-align:center}
-.records-page .tech-article .try-play p{text-wrap:balance;font-size:14px;line-height:1.8;margin:0 0 14px;color:#6b5543}
-.records-page a:focus-visible,.records-page button:focus-visible{outline:2px solid #a66b3b;outline-offset:3px}
-@media(max-width:600px){.records-page #game-container{padding:15px}.records-page .site-title{font-size:1.8em}.records-page .page-heading{margin:4px 0 14px}.records-page .page-heading :is(h1,h2){font-size:23px}.records-page .page-main{padding-bottom:4px}.records-page .record-total dd{font-size:30px}.records-page .record-total{margin-bottom:18px}.records-page .record-modes button{font-size:12px;padding:7px 3px}.records-page .record-row{gap:8px;padding:12px 0;grid-template-columns:43px minmax(0,1fr) 10px}.records-page .article-heading h1{font-size:27px}.records-page .diagram-board .piece{font-size:29px}.records-page .page-heading .quiet-link{font-size:11px}}
-@media(max-width:359px){.records-page #game-container{max-width:calc(100vw - 16px);padding:15px 12px 12px}.records-page .record-row{grid-template-columns:39px minmax(0,1fr) 9px;gap:6px}.records-page .opponent{font-size:15px}.records-page .record-kind,.records-page .record-date{font-size:10px}.records-page .record-total div{padding:0 8px}.records-page .record-modes{gap:4px}.records-page .record-modes button{font-size:11px}.records-page .site-title{font-size:1.65em}.records-page .diagram-board .piece{font-size:26px}.records-page .article-heading h1{font-size:25px}.records-page .page-tab{font-size:10px}}
-@media(prefers-reduced-motion:reduce){.records-page .record-modes button{transition:none}}
+*{box-sizing:border-box}
+html{color-scheme:light;background:#f1f1f1;-webkit-text-size-adjust:100%}
+body{margin:0;padding:20px 0 32px;min-height:100vh;color:var(--ink);background:linear-gradient(135deg,#f5f5f5,#eaeaea);font:16px/1.6 var(--reading-font);
+  --reading-font:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN",Meiryo,sans-serif;
+  --brush:"Yuji Syuku",serif;
+  --ink:#2b1d15;    /* 本文。右上の歯車と同じ色 */
+  --sub:#6a5d54;    /* 補足 */
+  --line:#e2dcd7;   /* 区切り線 */
+  --edge:#c9bfb7;   /* 押せる部品の枠 */
+  --wood:#3d2a1e;   /* 帯・主なボタン・選択中 */
+  --accent:#9a3b00; /* サイト共通の朱茶。勝ち・リンク・指し手 */
+  --gutter:50px}
+h1,h2,h3,p,ul,dl,dd,figure{margin:0;padding:0}
+ul{list-style:none}
+a{color:inherit;text-decoration:none}
+button,input{font:inherit;color:inherit}
+button{padding:0;border:0;background:none;cursor:pointer}
+button,a{-webkit-tap-highlight-color:#5c3d2e1a}
+svg{display:block;flex:none}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid #b7752d;outline-offset:2px}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+h1,h2{font-family:var(--brush);font-weight:700}
+h2{font-size:23px;line-height:1.45;word-break:auto-phrase}
 
-.records-page .record-modes.has-tsume button{flex:1 0 auto;padding-inline:5px}
-.records-page .panel-title{font-size:20px;margin:23px 0 18px}
-.records-page .tsume-breakdown{margin:0;padding:0;border-top:1px solid #e5daca}
-.records-page .tsume-breakdown div{display:flex;align-items:center;justify-content:space-between;padding:15px 3px;border-bottom:1px solid #e5daca}
-.records-page .tsume-breakdown dt{font-size:15px}.records-page .tsume-breakdown dd{font-size:22px;margin:0}.records-page .tsume-breakdown small{font:11px var(--reading-font);margin-left:5px}
-.records-page .empty-state{text-align:center;padding:38px 0 32px}
-.records-page .empty-state h3{font-size:18px;margin:20px 0 14px}
-.records-page .empty-state p{font:13px/1.9 var(--reading-font);color:#786652;margin:0 0 26px}
-.records-page .empty-piece{display:flex;align-items:center;justify-content:center;width:66px;height:66px;margin:auto}
-.records-page .empty-piece .piece{font-size:35px;opacity:.65}
-.records-page .stats-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:20px 0 23px}
-.records-page .stats-heading :is(h1,h2){font-size:29px;line-height:1.4;margin:0}
-.records-page .article-link{display:inline-flex;gap:7px;align-items:center;min-height:44px;font:13px var(--reading-font);color:#92562d;text-decoration:none;white-space:nowrap}
-.records-page .article-link:hover{text-decoration:underline;text-underline-offset:4px}
-.records-page .stats-three{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px}
-.records-page .stats-three div{padding:0 4px}.records-page .stats-three dd{font-size:27px}.records-page .stats-three dt{font-size:11px}
-.records-page .stat-definition{font:11px/1.9 var(--reading-font);color:#786652;margin:0 0 24px}
-.records-page .full-board-example{width:min(100%,420px)}
-.records-page .full-board-example .diagram-board .piece{font-size:clamp(16px,3.2vw,23px);padding-top:1px;border-bottom-width:2px}
-.records-page .diagram-board .square.moved{background:#ffd76a63;box-shadow:inset 0 0 0 2px #c8873a}
-.records-page .steps{margin:11px auto 0;max-width:430px}
-.records-page .step-bar{display:flex;justify-content:center;padding-right:20px}
-.records-page .step-nav{display:inline-flex;border:1px solid #ded0b8;border-radius:10px;background:#fbf7f0;overflow:hidden}
-.records-page .step-nav button{display:flex;align-items:center;justify-content:center;width:42px;height:36px;padding:0;border:0;background:none;color:#8a6a4a}
-.records-page .step-nav button+button,.records-page .step-now+button{border-left:1px solid #ece1cd}
-.records-page .step-nav button:hover:not(:disabled){background:#f4ead9;color:#7a4e23}
-.records-page .step-nav button:disabled{color:#cbbda8;cursor:default}
-.records-page .step-nav svg{width:13px;height:13px}
-.records-page .step-now{display:flex;align-items:center;justify-content:center;min-width:52px;padding:0 10px;border-left:1px solid #ece1cd;font:12px var(--reading-font);color:#7d6a56;font-variant-numeric:tabular-nums;white-space:nowrap}
-.records-page .board-example figcaption .step-move{color:#8b541d;font-weight:700;margin-right:6px}
-.records-page .board-example figcaption .step-move:empty{display:none}
-.records-page .tech-article .step-hand{font:11px/1.8 var(--reading-font);color:#786652;text-align:center;margin:0 0 8px;min-height:20px}
-.records-page .tech-article .move-sequence span{white-space:nowrap}.records-page .tech-article .move-sequence{word-break:keep-all;font:11px/1.8 var(--reading-font);color:#786652;text-align:center;margin:12px 0 0}.records-page .legend-open{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;margin:-5px -6px -3px 1px;padding:0;border:0;background:none;color:#3a2a20;vertical-align:middle}.records-page .legend-open svg{width:15px;height:15px}.records-page .move-legend:popover-open{display:grid;place-items:center;inset:0;width:auto;height:auto;max-width:none;max-height:none;margin:0;padding:16px;border:0;background:#0003}.records-page .legend-backdrop{display:none}.records-page .move-legend:popover-open .legend-backdrop{display:block;position:absolute;inset:0;padding:0;border:0;background:none;cursor:default}.records-page .legend-card{position:relative;width:min(320px,100%);border:1px solid #d9c7ae;border-radius:12px;padding:12px 16px 16px;background:#fff;color:#594b3f;box-shadow:0 10px 30px #5c3d2e33}.records-page .legend-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.records-page .legend-title{font:700 14px var(--reading-font);color:#5c3d2e}.records-page .legend-close{display:flex;align-items:center;justify-content:center;width:32px;height:32px;margin-right:-8px;padding:0;border:0;background:none;color:#786652}.records-page .legend-close svg{width:16px;height:16px}.records-page .move-legend dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font:13px/1.6 var(--reading-font)}.records-page .move-legend dt{font-weight:700;color:#8b541d;white-space:nowrap}.records-page .move-legend dd{margin:0}
-@media(max-width:600px){.records-page .record-modes.has-tsume{gap:4px}.records-page .record-modes.has-tsume button{font-size:11px;padding-inline:4px}.records-page .page-tab{font-size:11px}.records-page .stats-three dd{font-size:25px}}
-@media(max-width:359px){.records-page .record-modes.has-tsume button{font-size:10.5px;padding-inline:3px}.records-page .page-tab{font-size:10px}.records-page .usage-main strong{font-size:15px}.records-page .usage-count{font-size:12px}.records-page .stats-three dd{font-size:24px}.records-page .stats-heading :is(h1,h2){font-size:26px}.records-page .full-board-example .diagram-board .piece{font-size:17px}}
+/* ---- ヘッダーとメニュー。位置・大きさ・色は対局ページと同じにする ---- */
+#game-container{width:580px;max-width:calc(100vw - 28px);margin:auto;padding:20px var(--gutter) 24px;border-radius:20px;background:#fff}
+#header-area{font-family:var(--brush);line-height:1.65;color:#5c3d2e}
+.title-row{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px;align-items:center;text-align:center;max-width:476px;margin:0 auto 22px}
+.site-title{font-size:2.5em;font-weight:700;color:#9d4829;text-shadow:2px 2px 4px #0000001a;line-height:normal;white-space:nowrap}
+.menu-icon-btn,.settings-icon-btn{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;position:relative}
+.menu-icon-btn{left:-7px}
+.menu-icon-btn svg{width:28px;height:28px}
+.settings-icon-btn{justify-self:end;right:-7px;color:var(--ink)}
+.settings-icon-btn svg{width:33px;height:33px}
+.menu-anchor{position:relative}
+.menu-panel{position:absolute;top:calc(100% + 5px);left:-7px;min-width:195px;z-index:5;background:#fff;border:1px solid #dfd4c4;border-radius:10px;padding:7px;box-shadow:0 6px 20px #5c3d2e20;text-align:left}
+.menu-panel :is(a,button){display:flex;align-items:center;gap:10px;width:100%;padding:12px;text-align:left;font-size:14px}
+.menu-panel svg{width:18px;height:18px}
+.menu-panel :is(a,button):hover{background:#faf5ed}
+.menu-section{margin-top:5px;padding-top:5px;border-top:1px solid #eadfce}
+.menu-section p{padding:5px 12px 0;font-size:11px;letter-spacing:.1em;color:#86694f}
+.menu-section a{padding:10px 12px}
+#menu-x,#menu-discord{white-space:nowrap}
+.menu-new{position:relative;top:1px;margin-left:-3px;padding:1px 6px 2px;border-radius:999px;background:var(--accent);color:#fff8ef;font:700 10.5px/1.4 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;letter-spacing:.03em}
+#mode-tabs{display:flex;padding-bottom:9px}
+.mode-tab{flex:1;min-width:0;padding:9px 2px;text-align:center;color:#786652;white-space:nowrap}
+.mode-tab:hover{color:var(--accent)}
 
-.records-page .storage-note{margin-top:22px}.records-page #records-more{margin-top:10px}
+/* ---- 帯：いまの画面の名前と自分の数字。下端のタブは白い面とつながる ---- */
+.band{margin:0 calc(-1*var(--gutter));padding:0 var(--gutter);background:var(--wood);color:#fff6e4}
+.band :focus-visible{outline-color:#ffd98a}
+.band-head{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:100px}
+.band-head.labeled{align-items:flex-start;padding-top:14px}
+.band h1{font-size:36px;line-height:1.3;letter-spacing:.04em;white-space:nowrap}
+.figures{display:flex;align-items:flex-start;gap:34px}
+.figures dt,.band-label{font-size:15px;line-height:1.5;color:#dccab5;white-space:nowrap}
+.figures dd{font-size:32px;font-weight:600;line-height:1.2;letter-spacing:-.02em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.figures small{margin-left:3px;font-size:16px;font-weight:500;letter-spacing:0;color:#ecdcc6}
+.tabs{display:flex}
+.tabs>*{flex:1 0 0;display:flex;align-items:center;justify-content:center;min-height:48px;padding:0 5px;border-radius:7px 7px 0 0;font-weight:500;color:#e6d6c2;white-space:nowrap}
+.tabs>:is([aria-selected=true],[aria-current=page]){background:#fff;color:var(--ink);font-weight:700}
+.tabs>:focus-visible{outline-offset:-5px}
+.tabs>:is([aria-selected=true],[aria-current=page]):focus-visible{outline-color:#b7752d}
+.tabs small{margin-left:6px;font-size:14px;font-weight:500;opacity:.8;font-variant-numeric:tabular-nums}
+/* 使った技の数。下のマスは、その種類の技の数だけ並ぶ */
+.used>div{width:112px}
+.used dd{display:flex;align-items:baseline}
+.used small{margin-left:7px}
+.figures .cells{gap:2px;margin-top:5px}
+.cells i{flex:1;height:7px;background:#ffffff2e}
+.cells .on{background:#f0cd87}
+/* 技ごとのページの帯。上の行は前の画面へ戻るリンク */
+.trail{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding-top:8px;font-size:15px;color:#dccab5}
+.back,.band-link{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:#fff6e4;font-weight:500;white-space:nowrap}
+.back .arrow{transform:scaleX(-1)}
+.band-link{font-size:14px}
+.tag{position:relative;display:inline-flex;align-items:center;min-height:28px;padding:0 11px;border:1px solid #d9c3a6;border-radius:4px;font-size:14px;color:#fff6e4;white-space:nowrap}
+.tag::after{content:"";position:absolute;inset:-9px 0}
+.tech-band .band-head{min-height:62px;padding-bottom:10px}
+.tech-band .figures{justify-content:space-between;gap:12px;padding:2px 0 18px}
+.name{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 14px}
+.name p{font-size:15px;color:#dccab5}
+.mine{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px;border-top:1px solid #ffffff26;font-size:14px}
+.mine p{display:flex;align-items:baseline;gap:10px;color:#dccab5}
+.mine b{font-size:18px;font-weight:600;color:#fff6e4;font-variant-numeric:tabular-nums}
+.mine small{margin-left:2px;font-size:14px;font-weight:500}
 
-.records-page .menu-section{margin-top:5px;padding-top:5px;border-top:1px solid #eadfce}
-.records-page .menu-section p{margin:0;padding:5px 12px 0;font-size:11px;letter-spacing:.1em;color:#86694f}
-.records-page .menu-section a{padding:10px 12px}
-.records-page #menu-x,.records-page #menu-discord{white-space:nowrap}
-.records-page .menu-new{position:relative;top:1px;margin-left:-3px;padding:1px 6px 2px;border-radius:999px;background:#9a3b00;color:#fff8ef;font:700 10.5px/1.4 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;letter-spacing:.03em}
-.records-page .tech-article .article-feedback{display:flex;justify-content:center;margin:12px 0 0;font-family:"Yuji Syuku",serif}
-.records-page .article-feedback button{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 8px;border:0;background:none;font-size:13px;color:#885333}
-.records-page .article-feedback button:hover{color:#9a3b00;text-decoration:underline;text-underline-offset:3px}
-.records-page .article-feedback svg{width:16px;height:16px;flex:none}
-.records-page .site-footer{margin:14px 0 0;text-align:center;font:11px sans-serif;color:#646464}
-.records-page .site-footer a{display:inline-block;padding:6px 4px;color:#003b9a;text-decoration:none}
+/* ---- 白い面 ---- */
+.arrow{width:9px;height:14px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.block-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:46px;margin-top:22px}
+.go{display:inline-flex;align-items:center;gap:7px;min-height:44px;font-size:15px;font-weight:500;color:var(--accent);white-space:nowrap}
+.note{font-size:14px;line-height:1.75;color:var(--sub)}
+.rows>li{border-bottom:1px solid var(--line)}
+.play-link{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 30px;border-radius:7px;background:var(--wood);color:#fff;font-weight:600}
+.center{margin-top:26px;text-align:center}
+.empty{padding:44px 0 26px;text-align:center}
+.empty p{color:var(--sub);font-size:15px}
+.empty h2{margin-bottom:8px;font-size:21px}
+/* 短い案内文は、読点と <wbr> の所でだけ折り返す（Safari は文節での折り返しに対応していない） */
+:is(.empty,.try) :is(h2,p){text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere}
+.empty .play-link{margin-top:20px}
+.empty .go{margin-top:8px}
+/* 記録を読み込むまでは、記録が無いときの姿で場所だけを取る。記録がある人は下部のタブが画面の外から動かないよう背を高くしておく */
+[aria-busy=true] :is(.figures,.panel){visibility:hidden}
+.waza-used [aria-busy=true] .panel{min-height:100vh}
+/* 読み込みが長いときだけ出す。高さを持たせず、下の内容を動かさない */
+#records-loading{position:relative;top:44px;height:0;text-align:center}
+
+/* 対局の一覧。いちばん上の1局は終局図つき */
+.game{display:grid;grid-template-columns:52px minmax(0,1fr) auto 9px;align-items:baseline;align-content:center;gap:1px 14px;min-height:74px;padding:11px 0}
+.game>:is(.result,.arrow){grid-row:1/3;align-self:center}
+.game>.result{grid-column:1}
+.game>.arrow{grid-column:4}
+.game .meta{grid-column:2/4}
+.result{font-size:17px;font-weight:700;line-height:1.35;color:var(--sub);text-align:center;white-space:nowrap}
+.result.win{color:var(--accent)}
+.result.split{font-size:15px;font-weight:600;color:var(--ink)}
+.who{display:block;font-size:17px;font-weight:600;line-height:1.5;overflow-wrap:anywhere;word-break:auto-phrase}
+.meta{display:flex;flex-wrap:wrap;gap:0 10px;font-size:14px;line-height:1.55;color:var(--sub)}
+:is(.game,.latest) time{font-size:14px;color:var(--sub);white-space:nowrap;font-variant-numeric:tabular-nums}
+:is(.game,.tech)>.arrow{color:#94867b}
+.latest{display:grid;grid-template-columns:204px minmax(0,1fr);align-items:center;gap:26px;padding:8px 0 22px}
+.board{width:100%;height:auto;font-family:var(--brush);font-weight:700}
+.latest-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 14px;margin-bottom:5px}
+.latest .result{font:700 30px/1.35 var(--brush)}
+.latest .result.split{font-size:24px}
+.latest .who{font-size:19px}
+.latest .meta{font-size:15px;line-height:1.6}
+.latest time{display:block;margin-top:2px;font-size:15px}
+.latest .go{min-height:0;margin-top:10px;font-size:16px;font-weight:600}
+.more{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:54px;font-weight:600}
+.more::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+
+/* よく使う技 */
+.tech-emblem{width:80px;height:60px;font-family:var(--brush)}
+.usage li{display:flex;align-items:center;min-height:86px}
+.to-stats{display:flex;flex:1;align-items:center;gap:16px;min-width:0;min-height:76px}
+.tech-name{display:block;font:700 19px/1.45 var(--brush)}
+.usage .count{font-size:15px;color:var(--sub);font-variant-numeric:tabular-nums}
+.usage .link{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;font-size:15px;font-weight:500;color:var(--accent)}
+.usage .link svg{width:22px;height:22px}
+.usage .link:last-child{padding-left:12px}
+.storage{margin-top:20px}
+
+/* 詰将棋。いちばん多い手数を基準にした横棒 */
+.bars{margin-top:10px}
+.bars div{display:grid;grid-template-columns:62px minmax(0,1fr);align-items:center;min-height:42px}
+.bars dt{font-weight:600;white-space:nowrap}
+.bars dd{display:flex;align-items:center;gap:10px}
+.bars i{flex:0 0 calc((100% - 84px)*var(--v));height:16px;background:#b98148}
+.bars span{font-size:19px;font-weight:600;line-height:1.3;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bars small{margin-left:3px;font-size:14px;font-weight:400;color:var(--sub)}
+
+/* ---- 技図鑑の一覧 ---- */
+.intro{margin-top:20px;font-size:15px;line-height:1.85}
+:is(.prose :is(p,dd,td),.intro,.summary) a{color:var(--accent);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.filter{display:grid;grid-template-columns:repeat(3,1fr);margin:16px 0 6px;border:1px solid var(--edge);border-radius:7px;overflow:hidden}
+.filter button{min-height:40px;font-size:15px;font-weight:500}
+.filter button+button{border-left:1px solid var(--edge)}
+.filter button[aria-pressed=true]{background:var(--wood);color:#fff;font-weight:600}
+.filter button:focus-visible{outline-offset:-4px}
+.tech{display:grid;grid-template-columns:80px minmax(0,1fr) 9px;align-items:center;gap:16px;padding:13px 0}
+.tech-figure{display:grid;justify-items:center;gap:2px}
+.times{min-height:20px;font-size:13px;line-height:20px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.unused .times{font-weight:400;color:var(--sub)}
+.unused .tech-emblem{filter:grayscale(1);opacity:.62}
+.tech .tech-name{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;font-size:20px}
+.tech-name small{font:400 13px/1.5 var(--reading-font);color:var(--sub)}
+.summary{display:block;margin-top:1px;font-size:15px;line-height:1.65;color:#4b3c32;word-break:auto-phrase}
+/* 記録がある人の欄は、中身が入る前から場所を取っておく（本文を後からずらさない） */
+.waza-used :is(.times,.filter)[hidden]{display:grid!important;visibility:hidden}
+.waza-used .mine[hidden]{display:flex!important;visibility:hidden}
+
+/* ---- 技の解説 ---- */
+.prose{padding-top:22px}
+.prose p{margin:10px 0 0;line-height:1.95}
+.prose>p:first-child{margin-top:0}
+.prose h2{margin-top:40px}
+.prose h2+.rows{margin-top:6px}
+.pros-cons{margin-top:12px;border-top:1px solid var(--line)}
+.pros-cons>div{display:grid;grid-template-columns:52px minmax(0,1fr);gap:0 14px;padding:14px 0;border-bottom:1px solid var(--line)}
+.pros-cons dt{font-weight:700;line-height:1.75}
+.pros-cons .good dt{color:var(--accent)}
+.pros-cons li{position:relative;padding-left:15px;line-height:1.75}
+.pros-cons li+li{margin-top:7px}
+.pros-cons li::before{content:"";position:absolute;left:1px;top:.78em;width:5px;height:5px;border-radius:50%;background:#a08f82}
+.board-example{margin:24px auto 0;width:min(100%,343px)}
+.full-board-example{width:min(100%,420px)}
+.diagram-coordinates{display:grid;grid-template-columns:repeat(var(--columns,5),1fr);padding:0 calc(20px + var(--frame-right,5px)) 3px var(--frame-left,5px);font-size:13px;color:var(--sub);text-align:center}
+.diagram-wrap{display:grid;grid-template-columns:minmax(0,1fr) 20px;align-items:stretch}
+.diagram-board{display:grid;min-width:0;grid-template-columns:repeat(var(--columns,5),minmax(0,1fr));background:#dcb27c radial-gradient(circle,#e4bd8c 0%,#d4a86d 100%);border:solid #5c3d2e;border-width:var(--frame-top,5px) var(--frame-right,5px) var(--frame-bottom,5px) var(--frame-left,5px)}
+.diagram-ranks{display:grid;grid-template-rows:repeat(var(--rows,5),1fr);align-items:center;padding:var(--frame-top,5px) 0 var(--frame-bottom,5px);font-size:13px;color:var(--sub);text-align:right}
+.square{display:flex;align-items:center;justify-content:center;aspect-ratio:1;border:1px solid #927653}
+.square.marked{background:#ffe28a73}
+.square.moved{background:#ffdf6b;box-shadow:inset 0 0 0 2px #c8873a}
+.piece{display:flex;align-items:center;justify-content:center;width:90%;height:90%;padding-top:3px;border-bottom:3px solid #805b32;clip-path:polygon(50% 0,90% 20%,95% 100%,5% 100%,10% 20%);background:linear-gradient(160deg,#fff8d8,#f4e1a8);color:#28241f;font:700 30px/1 var(--brush)}
+.full-board-example .piece{padding-top:1px;border-bottom-width:2px;font-size:24px}
+.piece.gote{transform:rotate(180deg)}
+.piece.promoted{color:#e60033}
+[data-waza-board] .diagram-board{cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none}
+.board-example figcaption{margin-top:12px;font-size:14px;line-height:1.75;color:var(--sub);text-align:center;text-wrap:balance;word-break:auto-phrase}
+.prose :is(.board-example+p:not(.move-sequence),.move-sequence+p,.move-legend+p){margin-top:24px}
+.step-move{margin-right:8px;color:var(--accent)}
+.step-move:empty{display:none}
+.steps{margin-top:12px}
+.step-bar{display:flex;justify-content:center;padding-right:20px}
+.step-nav{display:inline-flex;border:1px solid var(--edge);border-radius:7px;overflow:hidden}
+.step-nav button{display:flex;align-items:center;justify-content:center;width:46px;height:40px}
+.step-nav button+button,.step-now,.step-now+button{border-left:1px solid var(--edge)}
+.step-nav button:disabled{color:#c6bab0;cursor:default}
+.step-nav button:focus-visible{outline-offset:-4px}
+.step-nav svg{width:15px;height:15px}
+.step-now{display:flex;align-items:center;justify-content:center;min-width:68px;padding:0 10px;font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.prose .step-hand{min-height:24px;margin:0 0 8px;font-size:13px;line-height:24px;text-align:center;color:var(--sub)}
+.prose .move-sequence{margin-top:10px;font-size:13px;line-height:1.85;color:var(--sub);text-align:center;word-break:keep-all}
+.move-sequence span{white-space:nowrap}
+.legend-open{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;margin:-5px -6px -3px 1px;color:var(--ink);vertical-align:middle}
+.legend-open svg{width:16px;height:16px}
+.move-legend:popover-open{display:grid;place-items:center;inset:0;width:auto;height:auto;max-width:none;max-height:none;margin:0;padding:16px;border:0;background:#0003}
+.legend-backdrop{display:none}
+.move-legend:popover-open .legend-backdrop{display:block;position:absolute;inset:0;cursor:default}
+.legend-card{position:relative;width:min(330px,100%);padding:12px 16px 16px;border-radius:12px;background:#fff;color:var(--ink);box-shadow:0 10px 30px #2b1d1533}
+.legend-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.legend-title{font-size:15px;font-weight:700}
+.legend-close{display:flex;align-items:center;justify-content:center;width:40px;height:40px;margin-right:-10px;color:var(--sub)}
+.legend-close svg{width:18px;height:18px}
+.legend-card dl{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;font-size:14px;line-height:1.6}
+.legend-card dt{font-weight:700;color:var(--accent);white-space:nowrap}
+.try{margin-top:40px;text-align:center}
+.try .play-link{margin-top:14px;min-width:220px}
+.feedback{margin-top:28px;text-align:center}
+.feedback button{display:inline-flex;align-items:center;gap:7px;min-height:44px;font-size:14px;color:var(--sub);text-decoration:underline;text-decoration-color:#6a5d5466;text-underline-offset:4px}
+.feedback svg{width:17px;height:17px}
+
+/* ---- 下部のタブとフッター ---- */
+.page-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:32px;border-top:1px solid #cfc5bd}
+.page-tab{position:relative;display:flex;align-items:center;justify-content:center;min-height:52px;color:var(--sub);font-size:15px;white-space:nowrap}
+.page-tab.active{color:var(--ink);font-weight:700}
+.page-tab.active::before{content:"";position:absolute;inset:-1px 0 auto;height:3px;background:var(--wood)}
+.site-footer{margin:14px 0 0;text-align:center;font:11px sans-serif;color:#646464}
+.site-footer a{display:inline-block;padding:6px 4px;color:#003b9a}
+
+dialog{max-width:calc(100vw - 32px);padding:24px;border:0;border-radius:12px;color:var(--ink);box-shadow:0 14px 44px #0005}
+dialog::backdrop{background:#0006}
+dialog h2{font-size:21px}
+#record-settings label{display:flex;align-items:center;gap:10px;min-height:48px;margin-top:8px}
+#record-settings input{width:20px;height:20px;margin:0;accent-color:var(--wood)}
+#record-settings form{margin-top:12px;text-align:right}
+#record-settings .play-link{min-height:44px;padding:0 24px}
+
+@media(hover:hover){
+  .tabs>:not([aria-selected=true],[aria-current=page]):hover,.tag:hover{background:#ffffff14}
+  .back:hover,.band-link:hover,.go:hover,.usage .link:hover{text-decoration:underline;text-underline-offset:4px}
+  .usage .link:hover svg{color:var(--ink)}
+  .game:hover .who,.latest:hover .who,.tech:hover .tech-name b,.to-stats:hover .tech-name{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px}
+  .more:hover,.filter button:not([aria-pressed=true]):hover,.step-nav button:not(:disabled):hover,a.page-tab:hover{background:#f5f2f0}
+  .play-link:hover{background:#2b1d15}
+  [data-waza-board] .diagram-board:hover{box-shadow:0 0 0 3px #c8873a66}
+}
+@media(max-width:600px){
+  body{--gutter:15px}
+  #game-container{padding-block:15px}
+  .title-row{grid-template-columns:40px minmax(0,1fr) 40px;gap:6px;margin-bottom:18px}
+  .site-title{font-size:1.8em}
+  .menu-icon-btn,.settings-icon-btn{width:40px;height:40px}
+  .menu-icon-btn svg{width:25px;height:25px}
+  .settings-icon-btn svg{width:29px;height:29px}
+  .mode-tab{font-size:15px}
+  h2{font-size:21px}
+  .band h1{font-size:28px}
+  .band-head{min-height:82px;gap:12px}
+  .band-head.labeled{padding-top:9px}
+  .figures{gap:24px}
+  .figures dt,.band-label{font-size:14px}
+  .figures dd{font-size:26px}
+  .figures small{font-size:15px}
+  .tabs{margin:0 -7px}
+  .tabs>*{flex:1 0 auto;min-height:44px;font-size:15px}
+  .used>div{width:96px}
+  .trail{padding-top:4px}
+  .tech-band h1{font-size:30px}
+  .tech-band .band-head{min-height:52px;padding-bottom:9px}
+  .tech-band .figures{padding-bottom:14px}
+  .block-heading{margin-top:14px}
+  .game{grid-template-columns:42px minmax(0,1fr) auto 9px;column-gap:11px}
+  .result{font-size:16px}
+  .result.split{font-size:14px}
+  .who{font-size:16px}
+  .latest{grid-template-columns:47% minmax(0,1fr);gap:14px;padding:4px 0 18px}
+  .latest-top{gap:0 10px;margin-bottom:3px}
+  .latest .result{font-size:25px}
+  .latest .result.split{font-size:20px}
+  .latest :is(.end,.meta,time){font-size:14px}
+  .latest .who{font-size:17px}
+  .latest .go{margin-top:8px;font-size:15px}
+  .to-stats{gap:13px}
+  .intro{margin-top:16px}
+  .tech{gap:13px;grid-template-columns:76px minmax(0,1fr) 9px}
+  .tech-emblem{width:76px;height:57px}
+  .tech .tech-name{font-size:19px}
+  .summary{font-size:14px}
+  .prose{padding-top:18px}
+  .prose h2{margin-top:36px}
+  .pros-cons>div{gap:0 8px}
+  .full-board-example .piece{font-size:20px}
+  .page-tabs{margin-top:28px}
+}
+@media(max-width:359px){
+  body{--gutter:12px}
+  #game-container{max-width:calc(100vw - 16px)}
+  .title-row{padding:0 7px}
+  .site-title{font-size:1.65em}
+  .mode-tab{font-size:13px}
+  .band h1{font-size:25px}
+  .figures{gap:16px}
+  .figures dd{font-size:23px}
+  .tabs>*{font-size:14px;padding:0 3px}
+  .latest{gap:12px}
+  .latest .result{font-size:22px}
+  .latest .who{font-size:16px}
+  .tech-emblem{width:68px;height:51px}
+  .tech{grid-template-columns:68px minmax(0,1fr) 9px;gap:10px}
+  .to-stats{gap:9px}
+  .tech-name{font-size:17px}
+  .piece{font-size:26px}
+  .full-board-example .piece{font-size:18px}
+}

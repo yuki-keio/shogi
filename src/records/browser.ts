@@ -3,22 +3,23 @@ import { initialize, getSummary, getTsumeSummary, getGames, applyBackupProfile, 
 import { detectLostStorage, postBackup } from './backup.ts';
 import { emptyCounts, gameHandicapLabel } from './model.ts';
 import { WAZA_CATALOG, articlePath, statisticsPath } from './catalog.ts';
+import { finalBoardSvg } from './final_board.ts';
+import { writeUsedWaza } from './used.ts';
 import { encodeKifuParam } from '../kifu/url.ts';
 import { openFeedback } from './feedback.ts';
-import type { Counts, GameCursor, GameRecord, RecordMode, Summary } from './types.ts';
+import type { GameCursor, GameRecord, RecordMode, Summary, TsumeSummary } from './types.ts';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const escape = (value: unknown) => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
-const svg = (paths: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
-const statsIcon = svg('<path d="M4 4v16h16M8 16v-4M13 16V7M18 16v-7"/>');
-const bookIcon = svg('<path d="M12 6c-3-2-7-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-2-1-6-1-9 1Zm0 0v14"/>');
+const statsIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16h16M8 16v-4M13 16V7M18 16v-7"/></svg>';
+const arrow = '<svg class="arrow" viewBox="0 0 10 16" aria-hidden="true"><path d="m2 2 6 6-6 6"/></svg>';
 const page = document.body.dataset.page;
 const wazaId = document.body.dataset.waza || '';
 const bootAt = Date.now();
 const number = (n: number) => n.toLocaleString('ja-JP');
-const percentage = (count: Counts) => count.eligible ? (100 * count.wins / count.eligible).toFixed(1) : null;
-const quantity = (n: number, unit: string) => `${number(n)}<small>${unit}</small>`;
-const percent = (n: string | null) => n === null ? '—' : `${n}<small>%</small>`;
+const percentage = (count: number, total: number) => total ? (100 * count / total).toFixed(1) : null;
+/** 帯の中の数字1つ（ページのHTMLに最初から書いてあるものと同じ形） */
+const figure = (label: string, value: string | null, unit: string) => `<div><dt>${label}</dt><dd>${value === null ? '—' : `${value}<small>${unit}</small>`}</dd></div>`;
 const hiddenRank = () => { try { return localStorage.getItem('shogi_rank_hidden') === '1'; } catch { return false; } };
 
 // 保存データが消えていたら、サーバーの控えから戻してから記録を描く（消えていない人は何も待たない）。
@@ -133,21 +134,37 @@ window.addEventListener('storage', e => {
 });
 
 const reasons: Record<string, string> = { checkmate: '詰み', sennichite: '千日手', perpetual_check: '連続王手の千日手', resign: '投了', disconnect: '切断', timeout: '時間切れ', no_legal_move: '指し手なし' };
-function renderGame(game: GameRecord): string {
-  const encoded = encodeKifuParam(game.moves, game.initialPosition);
-  const handicapped = Boolean(game.initialPosition && game.initialPosition.handicap !== 'none');
-  const boardWinner = game.winner === 'sente' ? handicapped ? '下手' : '先手' : handicapped ? '上手' : '後手';
-  const result = game.winner === null ? '引き<br>分け' : game.mode === 'board' ? `${boardWinner}<br>勝ち` : game.winner === game.player ? '勝ち' : '負け';
-  const opponent = game.mode === 'board' ? '将棋盤' : game.mode === 'ai' ? `AI${game.aiLevel ? ' ' + game.aiLevel : ''}` : game.opponentName;
-  const type = game.mode === 'friend' ? '友達対戦' : game.mode === 'online' ? 'だれかと対戦' : '';
-  // 相手は段級位ではなく実力値だけを出す（段級位は降格しない最高到達点で、実力値と食い違うため。保存は今までどおり両方）
-  const rating = game.mode === 'online' && game.opponentRating != null ? '実力値 ' + number(game.opponentRating) : '';
-  const date = new Date(game.endedAt);
-  const when = new Intl.DateTimeFormat('ja-JP', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(date);
+const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+function dateLabel(d: Date): string {
+  const now = new Date(), days = Math.round((midnight(now) - midnight(d)) / 864e5);
+  const day = days === 0 ? '今日' : days === 1 ? '昨日' : `${d.getFullYear() === now.getFullYear() ? '' : d.getFullYear() + '/'}${d.getMonth() + 1}/${d.getDate()}`;
+  return `${day} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+/** 対局の1行。latest は一覧のいちばん上の1局で、終局図を添えて大きく出す */
+function renderGame(game: GameRecord, latest: boolean): string {
+  const { mode, winner, player, moves, initialPosition } = game;
+  const encoded = encodeKifuParam(moves, initialPosition);
   const handicap = gameHandicapLabel(game);
-  const body = `<span class="outcome${game.mode !== 'board' && game.winner !== null && game.winner === game.player ? ' win' : ''}">${result}</span><span class="record-content"><span class="opponent">${escape(opponent)}</span>${type ? `<span class="record-kind">${type}${rating ? `<span class="opponent-rating"${rank.checked ? '' : ' hidden'}> · ${escape(rating)}</span>` : ''}</span>` : ''}<span class="record-date"><time datetime="${date.toISOString()}">${escape(when)}</time><span>${handicap ? escape(handicap) + ' · ' : ''}${escape(reasons[game.reason] || '終局')} · ${game.moves.length}手</span></span></span>`;
-  const accessible = `${opponent}${game.mode === 'board' ? 'の' : 'との'}棋譜、${handicap ? handicap + '、' : ''}${result.replace('<br>', '')}、${reasons[game.reason] || '終局'}、${when}`;
-  return encoded ? `<li><a class="record-row" href="/?k=${encoded}&amp;m=${game.moves.length}" target="_blank" rel="noopener" data-kifu-mode="${game.mode}" aria-label="${escape(accessible)}">${body}<span class="chevron" aria-hidden="true">›</span></a></li>` : `<li><div class="record-row">${body}<span class="sr-only">棋譜を開けません</span></div></li>`;
+  const boardWinner = winner === 'sente' ? handicap ? '下手' : '先手' : handicap ? '上手' : '後手';
+  const [result, tone] = winner === null ? ['引き<br>分け', ' split'] : mode === 'board' ? [`${boardWinner}<br>勝ち`, ' split'] : winner === player ? ['勝ち', ' win'] : ['負け', ''];
+  const opponent = mode === 'board' ? '将棋盤' : mode === 'ai' ? `AI${game.aiLevel ? ' ' + game.aiLevel : ''}` : game.opponentName;
+  const reason = reasons[game.reason] || '終局';
+  const date = new Date(game.endedAt);
+  const when = dateLabel(date);
+  const time = `<time datetime="${date.toISOString()}">${when}</time>`;
+  const end = `<span class="end">${moves.length}手 ${reason}</span>`;
+  // 相手は段級位ではなく実力値だけを出す（段級位は降格しない最高到達点で、実力値と食い違うため。保存は今までどおり両方）
+  const details = (mode === 'friend' ? '<span>友達対戦</span>' : mode === 'online' ? '<span>だれかと対戦</span>' : '')
+    + (mode === 'online' && game.opponentRating != null ? `<span class="opponent-rating"${rank.checked ? '' : ' hidden'}>実力値 ${number(game.opponentRating)}</span>` : '')
+    + (handicap ? `<span>${escape(handicap)}</span>` : '');
+  const plainResult = result.replace('<br>', '');
+  const who = `<span class="who">${escape(opponent)}</span>`;
+  const body = latest
+    ? `${finalBoardSvg(moves, initialPosition, player === 'gote')}<span><span class="latest-top"><b class="result${tone}">${plainResult}</b>${end}</span>${who}${details && `<span class="meta">${details}</span>`}${time}${encoded ? `<span class="go">棋譜を見る${arrow}</span>` : ''}</span>`
+    : `<b class="result${tone}">${result}</b>${who}${time}<span class="meta">${details}${end}</span>${encoded ? arrow : ''}`;
+  const name = latest ? 'latest' : 'game';
+  const accessible = `${opponent}${mode === 'board' ? 'の' : 'との'}棋譜、${handicap ? handicap + '、' : ''}${plainResult}、${reason}、${when}`;
+  return encoded ? `<li><a class="${name}" href="/?k=${encoded}&amp;m=${moves.length}" target="_blank" rel="noopener" data-kifu-mode="${mode}" aria-label="${escape(accessible)}">${body}</a></li>` : `<li><div class="${name}">${body}<span class="sr-only">棋譜を開けません</span></div></li>`;
 }
 
 async function setupRecords() {
@@ -160,64 +177,79 @@ async function setupRecords() {
   let cursor: GameCursor | null = null;
   let moreBusy = false;
   const more = el<HTMLButtonElement>('records-more');
-  function busy(value: boolean) { el('records-loading').hidden = !value; el('records-error').hidden = true; }
-  function fail() { el('records-loading').hidden = true; el('records-error').hidden = false; }
-  function tabs() {
-    document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(b => {
-      b.setAttribute('aria-selected', String(b.dataset.mode === mode));
-      b.tabIndex = b.dataset.mode === mode ? 0 : -1;
-    });
-    el('games-panel').hidden = true;
-    if (el('tsume-panel')) el('tsume-panel').hidden = true;
+  const main = document.querySelector('main')!;
+  const summaryBox = el('record-summary');
+  const gamesPanel = el('games-panel');
+  const tsumePanel = document.getElementById('tsume-panel'); // 技ごとの統計のページには無い
+  function busy(value: boolean) { main.setAttribute('aria-busy', String(value)); el('records-loading').hidden = !value; }
+  function fail() { el('records-error').hidden = false; }
+  function showPanel(panel?: HTMLElement | null) {
+    gamesPanel.hidden = panel !== gamesPanel;
+    if (tsumePanel) tsumePanel.hidden = panel !== tsumePanel;
   }
   function renderSummary(summary: Summary) {
     const count = wazaId ? summary.waza[wazaId] || emptyCounts() : summary;
-    const share = summary.games ? (100 * count.games / summary.games).toFixed(1) : null;
-    el('record-summary').innerHTML = `<dl class="record-total${wazaId ? ' stats-three' : ''}"><div><dt>${wazaId ? '使った対局' : '対局数'}</dt><dd>${quantity(count.games, '局')}</dd></div>${wazaId ? `<div><dt>使用率</dt><dd>${percent(share)}</dd></div>` : ''}<div><dt>勝率</dt><dd>${percent(percentage(count))}</dd></div></dl>`;
+    summaryBox.innerHTML = (wazaId ? figure('使った対局', number(count.games), '局') + figure('使用率', percentage(count.games, summary.games), '%') : figure('対局数', number(count.games), '局'))
+      + figure('勝率', percentage(count.wins, count.eligible), '%');
     if (!wazaId) {
       const used = WAZA_CATALOG.map(w => ({ ...w, count: summary.waza[w.id]?.games || 0 })).filter(w => w.count > 0).sort((a, b) => b.count - a.count).slice(0, 3);
+      const emblems = el<HTMLTemplateElement>('tech-emblems').content;
       el('tech-usage').innerHTML = used.map(w => {
         const stat = statisticsPath(w.id) + (mode === 'all' ? '' : '?mode=' + mode);
-        return `<li><a class="usage-main" href="${stat}"><strong>${w.name}<span class="usage-count">（${number(w.count)}回）</span></strong></a><a class="action-icon" href="${stat}" aria-label="${w.name}の統計を見る" title="統計を見る">${statsIcon}</a><a class="action-icon" href="${articlePath(w.id)}" aria-label="${w.name}の解説を読む" title="解説を読む">${bookIcon}</a></li>`;
+        return `<li><a class="to-stats" href="${stat}">${emblems.querySelector(`[data-id=${w.id}]`)!.outerHTML}<span><b class="tech-name">${w.name}</b><span class="count">${number(w.count)}回</span></span></a><a class="link" href="${stat}" aria-label="${w.name}の統計を見る" title="統計を見る">${statsIcon}</a><a class="link" href="${articlePath(w.id)}" aria-label="${w.name}の解説を読む">解説</a></li>`;
       }).join('');
       el('usage-empty').hidden = used.length > 0;
     }
     el('records-empty').hidden = count.games !== 0;
-    if (wazaId && count.games === 0) el('records-empty').innerHTML = `<p>まだこの技の記録がありません。</p><a class="quiet-link" href="${articlePath(wazaId)}">解説で形と狙いを見る</a>`;
+  }
+  function renderTsume(summary: TsumeSummary) {
+    summaryBox.innerHTML = figure('クリア', number(summary.cleared), '問') + figure('一発正解', number(summary.firstTry), '問');
+    el('tsume-records').hidden = summary.cleared === 0;
+    el('tsume-empty').hidden = summary.cleared !== 0;
+    const most = Math.max(...Object.values(summary.byMoves));
+    el('tsume-breakdown').innerHTML = Object.entries(summary.byMoves).sort(([a], [b]) => +a - +b).map(([moves, count]) => `<div><dt>${escape(moves)}手詰</dt><dd><i style="--v:${(count / most).toFixed(3)}"></i><span>${number(count)}<small>問</small></span></dd></div>`).join('');
   }
   async function load() {
     const request = ++generation;
     moreBusy = false;
     cursor = null;
-    more.hidden = true;
-    tabs();
-    busy(true);
+    for (const b of document.querySelectorAll<HTMLButtonElement>('[data-mode]')) {
+      b.setAttribute('aria-selected', String(b.dataset.mode === mode));
+      b.tabIndex = b.dataset.mode === mode ? 0 : -1;
+    }
+    // 記録はふつうすぐ読み終わるので、いまの表示を残したまま待つ（切り替えのたびに画面が空になるとちらつく）
+    const slow = setTimeout(() => { el('records-error').hidden = true; busy(true); }, 500);
     try {
       await waitRestore(() => void load());
       await initialize(bootAt);
       if (mode === 'tsume') {
         const summary = await getTsumeSummary();
         if (request !== generation) return;
-        el('tsume-records').hidden = summary.cleared === 0;
-        el('tsume-empty').hidden = summary.cleared !== 0;
-        el('tsume-cleared').innerHTML = quantity(summary.cleared, '問');
-        el('tsume-first').innerHTML = quantity(summary.firstTry, '問');
-        el('tsume-breakdown').innerHTML = Object.entries(summary.byMoves).sort(([a], [b]) => +a - +b).map(([moves, count]) => `<div><dt>${escape(moves)}手詰</dt><dd>${quantity(count, '問')}</dd></div>`).join('');
-        el('tsume-panel').hidden = false;
+        renderTsume(summary);
+        showPanel(tsumePanel);
       } else {
         const [summary, history] = await Promise.all([getSummary(mode), getGames({ mode, wazaId, limit: 4 })]);
         if (request !== generation) return;
+        if (mode === 'all') rememberUsed(summary);
         renderSummary(summary);
-        el('record-list').innerHTML = history.games.map(renderGame).join('');
+        el('record-list').innerHTML = history.games.map((game, i) => renderGame(game, i === 0)).join('');
         cursor = history.nextCursor;
         more.hidden = !cursor;
         more.disabled = false;
         more.textContent = 'すべての棋譜';
-        el('games-panel').setAttribute('aria-labelledby', 'tab-' + mode);
-        el('games-panel').hidden = false;
+        gamesPanel.setAttribute('aria-labelledby', 'tab-' + mode);
+        showPanel(gamesPanel);
       }
-      busy(false);
-    } catch { if (request === generation) fail(); }
+      el('records-error').hidden = true;
+    } catch {
+      if (request !== generation) return;
+      summaryBox.innerHTML = '';
+      showPanel();
+      fail();
+    } finally {
+      clearTimeout(slow);
+      if (request === generation) busy(false);
+    }
   }
   const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-mode]')];
   buttons.forEach((button, i) => {
@@ -240,7 +272,7 @@ async function setupRecords() {
     try {
       const result = await getGames({ mode, wazaId, cursor, limit: 20 });
       if (request !== generation) return;
-      el('record-list').insertAdjacentHTML('beforeend', result.games.map(renderGame).join(''));
+      el('record-list').insertAdjacentHTML('beforeend', result.games.map(game => renderGame(game, false)).join(''));
       cursor = result.nextCursor;
       more.hidden = !cursor;
       more.textContent = 'もっと見る';
@@ -252,11 +284,8 @@ async function setupRecords() {
   await load();
 }
 
-// 戦績がある人には、使った回数などの欄を次からは最初から場所を取って出す（ページの head の小さなスクリプトが読む）
-function rememberUsed(used: boolean) {
-  document.documentElement.classList.toggle('waza-used', used);
-  try { if (used) localStorage.setItem('shogi_waza_used', '1'); else localStorage.removeItem('shogi_waza_used'); } catch { /* Only the reserved space is lost. */ }
-}
+/** 次に開いたとき、使った回数などの欄の場所を最初から取れるように控える */
+const rememberUsed = (summary: Summary) => writeUsedWaza(summary.games ? Object.keys(summary.waza).filter(id => summary.waza[id].games > 0) : null);
 
 let usageBound = false;
 /** 押されている絞り込み（すべて／使った技／未使用）で、一覧の行を出し分ける */
@@ -275,30 +304,29 @@ async function personalContent() {
     await waitRestore(() => void personalContent());
     await initialize(bootAt);
     const summary = await getSummary();
-    rememberUsed(summary.games > 0);
+    rememberUsed(summary);
     if (!summary.games) return;
     if (page === 'article') {
+      // この技をまだ使っていない人には何も足さず、解説だけのページとして見せる
       const count = summary.waza[wazaId]?.games || 0;
-      el('personal-count').textContent = count ? number(count) + '回' : '未使用';
-      el('personal-tech').hidden = false;
+      el('personal-count').innerHTML = `${number(count)}<small>回</small>`;
+      el('personal-tech').hidden = !count;
       return;
     }
     // 数えるのは、このタブ（戦法・囲い・手筋のどれか）に並んでいる技だけ
-    const items = [...document.querySelectorAll<HTMLElement>('[data-catalog-id]')];
     let used = 0;
-    for (const item of items) {
+    for (const item of document.querySelectorAll<HTMLElement>('[data-catalog-id]')) {
       const count = summary.waza[item.dataset.catalogId!]?.games || 0;
       if (count) used++;
       item.dataset.used = String(count > 0);
-      item.querySelector('.tech-row')!.classList.toggle('is-unused', !count);
-      const usage = item.querySelector<HTMLElement>('.row-usage')!;
-      usage.textContent = count ? number(count) + '回使用' : '未使用';
-      usage.classList.toggle('used', count > 0);
-      usage.hidden = false;
+      item.classList.toggle('unused', !count);
+      const times = item.querySelector<HTMLElement>('.times')!;
+      times.textContent = count ? number(count) + '回使用' : '未使用';
+      times.hidden = false;
     }
     el('collection-used').textContent = String(used);
-    el('usage-meter').style.width = `${Math.round(100 * used / items.length)}%`;
-    el('collection-personal').hidden = false;
+    [...el('usage-cells').children].forEach((cell, i) => cell.classList.toggle('on', i < used));
+    el('collection-personal').hidden = el('usage-filter').hidden = false;
     filterUsage();
     if (usageBound) return;
     usageBound = true;
@@ -306,10 +334,9 @@ async function personalContent() {
       document.querySelectorAll<HTMLButtonElement>('[data-usage]').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
       filterUsage();
     }));
-  } catch {
-    // Public explanations remain readable when browser storage is unavailable.
-    document.documentElement.classList.remove('waza-used');
-  }
+  } catch { /* Public explanations remain readable when browser storage is unavailable. */ }
+  // 出すものは出し終えたので、場所取りをやめる（記録が消えていた人に空きを残さない）
+  finally { document.documentElement.classList.remove('waza-used'); }
 }
 
 let stepped = false;

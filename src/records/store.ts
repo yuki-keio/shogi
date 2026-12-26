@@ -42,6 +42,7 @@ import type {
   TsumeInput,
   TsumeSummary,
 } from "./types.ts";
+import { addUsedWaza } from "./used.ts";
 
 export type * from "./types.ts";
 
@@ -157,7 +158,8 @@ export async function saveGame(input: GameInput): Promise<boolean> {
     }
     saved = true;
   };
-  return done;
+  if (await done) addUsedWaza(game.wazaIds);
+  return saved;
 }
 
 export async function saveTsume(input: TsumeInput): Promise<boolean> {

@@ -54,6 +54,17 @@ beforeEach(async () => {
     await wipe();
 });
 
+test('対局を保存すると、その対局で使った技を localStorage に控える', async () => {
+    const used = () => (localStorage.getItem('shogi_waza_used') || '').split(',');
+    await store.initialize(1000);
+    await store.saveGame(game(1, { waza: [{ id: 'bogin', player: 'sente', ply: 1 }, { id: 'yagura', player: 'gote', ply: 2 }] }));
+    assert.deepEqual(used(), ['1', 'bogin'], '相手の技は入れない');
+    await store.saveGame(game(2, { waza: [{ id: 'bogin', player: 'sente', ply: 1 }, { id: 'tarefu', player: 'sente', ply: 1 }] }));
+    assert.deepEqual(used(), ['1', 'bogin', 'tarefu']);
+    await store.saveGame(game(3));
+    assert.deepEqual(used(), ['1', 'bogin', 'tarefu']);
+});
+
 test('控えには集計・詰将棋・棋譜（新しい順）が入る', async () => {
     await store.initialize(1000);
     // 過去問として選べる範囲より前の出題日の記録は、集計には入るが控えの行には載せない

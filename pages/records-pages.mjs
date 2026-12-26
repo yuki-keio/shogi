@@ -12,7 +12,6 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 export const escapeHtml = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const json = value => JSON.stringify(value).replaceAll('<', '\\u003c');
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${{
-  stats: '<path d="M4 4v16h16M8 16v-4M13 16V7M18 16v-7"/>',
   book: '<path d="M12 6c-3-2-7-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-2-1-6-1-9 1Zm0 0v14"/>',
   history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5M12 7v5l4 2"/>',
   feedback: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM7 8h6M7 12h10"/>',
@@ -27,10 +26,12 @@ const uiIcon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColo
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5h.01"/>', close: '<path d="M6 6l12 12M18 6 6 18"/>',
 }[name]}</svg>`;
+/** 右向きの山形。戻るリンクではCSSで左右を反転する */
+const arrow = '<svg class="arrow" viewBox="0 0 10 16" aria-hidden="true"><path d="m2 2 6 6-6 6"/></svg>';
 /** 成り駒の1文字表記。対局画面と同じく赤で描く */
 const PROMOTED = '竜馬全圭杏と';
 const piece = (type, gote = false) => `<span class="piece${gote ? ' gote' : ''}${PROMOTED.includes(type) ? ' promoted' : ''}">${escapeHtml(type)}</span>`;
-const modeTabs = (tsume = true) => `<div class="record-modes${tsume ? ' has-tsume' : ''}" role="tablist" aria-label="戦績の種類">${[
+const modeTabs = (tsume = true) => `<div class="tabs" role="tablist" aria-label="戦績の種類">${[
   ['all', 'すべて'], ['ai', 'AI対戦'], ['online', 'オンライン'], ['board', '将棋盤'], ...(tsume ? [['tsume', '詰将棋']] : []),
 ].map(([id, name]) => `<button type="button" role="tab" id="tab-${id}" data-mode="${id}" aria-selected="${id === 'all'}" aria-controls="${id === 'tsume' ? 'tsume-panel' : 'games-panel'}" tabindex="${id === 'all' ? 0 : -1}">${name}</button>`).join('')}</div>`;
 const bottomTabs = current => `<nav class="page-tabs" aria-label="ページ切り替え">${[
@@ -48,10 +49,16 @@ const xFollow = '<a href="https://x.com/intent/follow?screen_name=ShogiWeb" targ
 const discordFollow = '<a href="https://discord.gg/wHsFM9fc75" target="_blank" rel="noopener" id="menu-discord"><svg viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="Discord"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>公式コミュニティ<span class="menu-new" id="menu-discord-new">New</span></a>';
 const footer = '<p class="site-footer"><a href="https://github.com/yuki-keio/shogi" target="_blank" rel="noopener">ソース</a> | <a href="https://yuki-lab.com/privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a></p>';
 const header = `<header id="header-area"><div class="title-row"><div class="menu-anchor"><button id="menu-icon" class="menu-icon-btn" type="button" aria-label="メニュー" aria-expanded="false" aria-controls="menu-panel">${uiIcon('menu')}</button><nav id="menu-panel" class="menu-panel" aria-label="メニュー" hidden><a href="/records/">${icon('history')}戦績</a><a href="/waza/">${icon('book')}技図鑑</a><button type="button" data-feedback>${icon('feedback')}フィードバック</button>${xFollow}${discordFollow}${otherGames}</nav></div><a class="site-title" href="/">将棋Web</a><button id="settings-icon" class="settings-icon-btn" type="button" aria-label="表示設定" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 15.5A3.5 3.5 0 0 1 8.5 12 3.5 3.5 0 0 1 12 8.5a3.5 3.5 0 0 1 3.5 3.5 3.5 3.5 0 0 1-3.5 3.5m7.43-2.53c.04-.32.07-.64.07-.97 0-.33-.03-.66-.07-1l2.11-1.63c.19-.15.24-.42.12-.64l-2-3.46c-.12-.22-.39-.31-.61-.22l-2.49 1c-.52-.39-1.06-.73-1.69-.98l-.37-2.65A.506.506 0 0 0 14 2h-4c-.25 0-.46.18-.5.42l-.37 2.65c-.63.25-1.17.59-1.69.98l-2.49-1c-.22-.09-.49 0-.61.22l-2 3.46c-.13.22-.07.49.12.64L4.57 11c-.04.34-.07.67-.07 1 0 .33.03.65.07.97l-2.11 1.66c-.19.15-.25.42-.12.64l2 3.46c.12.22.39.3.61.22l2.49-1.01c.52.4 1.06.74 1.69.99l.37 2.65c.04.24.25.42.5.42h4c.25 0 .46-.18.5-.42l.37-2.65c.63-.26 1.17-.59 1.69-.99l2.49 1.01c.22.08.49 0 .61-.22l2-3.46c.12-.22.07-.49-.12-.64l-2.11-1.66z"/></svg></button></div><nav id="mode-tabs" aria-label="モード切り替え">${[['AI対戦','/'],['将棋盤','/board/'],['オンライン','/online/'],['詰将棋','/tsume/']].map(([label,url])=>`<a class="mode-tab" href="${url}">${label}</a>`).join('')}</nav></header>`;
-const settings = '<dialog id="record-settings"><h2>表示設定</h2><label><input type="checkbox" id="show-rank" checked>段級位・実力値を表示する</label><form method="dialog"><button>閉じる</button></form></dialog>';
-const loading = '<p id="records-loading" class="stat-definition" role="status">記録を読み込んでいます…</p><div id="records-error" class="empty-state" hidden><p>このブラウザの記録を読み込めませんでした。</p><button id="records-retry" class="quiet-link text-button" type="button">もう一度読み込む</button></div><noscript><p>戦績の表示にはJavaScriptを有効にしてください。</p></noscript>';
-const recent = title => `<section><div class="block-heading"><h3>${title}</h3></div><ul class="record-list" id="record-list"></ul><div id="records-empty" class="empty-state" hidden><p>まだ対局の記録がありません。</p><a class="play-link" href="/">将棋で遊ぶ</a></div><button type="button" class="quiet-link text-button" id="records-more" hidden>もっと見る</button></section>`;
-const tsume = `<section id="tsume-panel" role="tabpanel" aria-labelledby="tab-tsume" hidden><div id="tsume-records" hidden><h3 class="panel-title">詰将棋の記録</h3><dl class="record-total"><div><dt>クリア</dt><dd id="tsume-cleared"></dd></div><div><dt>一発正解</dt><dd id="tsume-first"></dd></div></dl><div class="block-heading"><h3>手数ごとのクリア</h3></div><dl id="tsume-breakdown" class="tsume-breakdown"></dl><div class="article-action"><a class="play-link" href="/tsume/">詰将棋で遊ぶ</a></div></div><div id="tsume-empty" class="empty-state" hidden><span class="empty-piece" aria-hidden="true">${piece('玉')}</span><h3>まだ詰将棋の記録がありません</h3><p>問題を解くと、クリア数や一発正解数が<br>ここに残ります。</p><a class="play-link" href="/tsume/">詰将棋で遊ぶ</a></div></section>`;
+const settings = '<dialog id="record-settings"><h2>表示設定</h2><label><input type="checkbox" id="show-rank" checked>段級位・実力値を表示する</label><form method="dialog"><button class="play-link">閉じる</button></form></dialog>';
+/** 帯の中の数字1つ。記録を読み込んだ後は src/records/browser.ts が同じ形で書き換える */
+const figure = (label, value, unit = '') => `<div><dt>${label}</dt><dd>${value}${unit && `<small>${unit}</small>`}</dd></div>`;
+/** 戦績と統計の帯の数字。HTMLには記録が無いときの姿を書いておく */
+const figures = items => `<dl class="figures" id="record-summary" aria-live="polite">${items.map(item => figure(...item)).join('')}</dl>`;
+const loading = '<p id="records-loading" class="note" role="status" hidden>記録を読み込んでいます…</p><div id="records-error" class="empty" hidden><p>このブラウザの記録を<wbr>読み込めませんでした。</p><button id="records-retry" class="go" type="button">もう一度読み込む</button></div><noscript><div class="empty"><p>戦績の表示には<wbr>JavaScriptを<wbr>有効にしてください。</p></div></noscript>';
+const heading = (title, link = '') => `<div class="block-heading"><h2>${title}</h2>${link}</div>`;
+/** 対局の一覧。empty は1局も無いときの案内 */
+const gameList = (title, empty) => `<section>${heading(title)}<ul class="rows" id="record-list"></ul><button type="button" class="more" id="records-more" hidden>すべての棋譜</button><div class="empty" id="records-empty">${empty}</div></section>`;
+const tsume = `<div class="panel" id="tsume-panel" role="tabpanel" aria-labelledby="tab-tsume" hidden><div id="tsume-records">${heading('手数ごとのクリア')}<dl class="bars" id="tsume-breakdown"></dl><p class="center"><a class="play-link" href="/tsume/">詰将棋で遊ぶ</a></p></div><div class="empty" id="tsume-empty"><h2>まだ詰将棋の<wbr>記録がありません</h2><p>問題を解くと、クリア数や一発正解数が<wbr>ここに残ります。</p><a class="play-link" href="/tsume/">詰将棋で遊ぶ</a></div></div>`;
 
 const RANK_KANJI = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
 /** 盤の1文字表記（対局画面と同じ）を、読み上げ用の呼び名に直す */
@@ -150,7 +157,7 @@ async function loadModule(entry) {
 }
 
 export async function generateRecordsPages({ outDir, scriptName }) {
-  const { WAZA_CATALOG, WAZA_GROUPS, articlePath, statisticsPath } = await loadModule('src/records/catalog.ts');
+  const { WAZA_CATALOG, articlePath, statisticsPath } = await loadModule('src/records/catalog.ts');
   const { expandWaza } = await loadModule('src/records/waza_steps.ts');
   const minify = async file => (await transform(readFileSync(join(root, file), 'utf8'), { loader: 'css', minify: true })).code;
   const css = await minify('pages/records-critical.css');
@@ -172,24 +179,32 @@ export async function generateRecordsPages({ outDir, scriptName }) {
     if (!name) throw new Error('Unknown link: ' + id);
     return `<a href="${articlePath(id)}">${label || name}</a>`;
   });
-  // 戦績がある人は、使った回数などの欄を最初から場所だけ取っておく（後から出すと本文が下へずれる）
-  const usedHint = '<script>try{localStorage.getItem("shogi_waza_used")&&document.documentElement.classList.add("waza-used")}catch(e){}</script>';
-  function page({ title, description, path, content, kind, wazaId = '', current = '', index = false, breadcrumbs = [], head = '', extraCss = '' }) {
+  // 記録がある人は、使った回数などの欄を最初から場所だけ取っておく（後から出すと本文が下へずれる）。
+  // 値の形は src/records/used.ts。技のページでは、その技を使ったことがある人だけ場所を取る
+  const usedHint = id => `<script>try{const u=localStorage.getItem("shogi_waza_used");${id ? `(","+u+",").includes(",${id},")` : 'u'}&&document.documentElement.classList.add("waza-used")}catch(e){}</script>`;
+  function page({ title, description, path, content, kind, wazaId = '', current = '', index = false, breadcrumbs = [], band, busy = false, extraCss = '' }) {
     const url = ORIGIN + path;
     const structured = breadcrumbs.length ? `<script type="application/ld+json">${json({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: breadcrumbs.map(([name, p], i) => ({ '@type': 'ListItem', position: i + 1, name, item: ORIGIN + p })) })}</script>` : '';
-    const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)} - 将棋Web</title><meta name="description" content="${escapeHtml(description)}">${index ? '' : '<meta name="robots" content="noindex">'}<link rel="canonical" href="${url}"><meta property="og:title" content="${escapeHtml(title)} - 将棋Web"><meta property="og:description" content="${escapeHtml(description)}"><meta property="og:type" content="${kind === 'article' || kind === 'category' ? 'article' : 'website'}"><meta property="og:url" content="${url}"><meta property="og:image" content="${OG_IMAGE_URL}"><meta name="twitter:card" content="summary_large_image"><link rel="icon" href="/favicon.ico"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Yuji+Syuku&display=swap" rel="stylesheet" media="print" onload="this.media='all'">${head}<style>${css}${extraCss}</style><noscript><style>.steps{display:none}</style></noscript>${structured}<script type="module" src="/${scriptName}"></script></head><body class="records-page" data-page="${kind}" data-waza="${wazaId}"><div id="game-container">${header}<main class="page-main">${content}${bottomTabs(current)}</main></div>${footer}${settings}</body></html>`;
+    const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)} - 将棋Web</title><meta name="description" content="${escapeHtml(description)}">${index ? '' : '<meta name="robots" content="noindex">'}<link rel="canonical" href="${url}"><meta property="og:title" content="${escapeHtml(title)} - 将棋Web"><meta property="og:description" content="${escapeHtml(description)}"><meta property="og:type" content="${kind === 'article' || kind === 'category' ? 'article' : 'website'}"><meta property="og:url" content="${url}"><meta property="og:image" content="${OG_IMAGE_URL}"><meta name="twitter:card" content="summary_large_image"><link rel="icon" href="/favicon.ico"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Yuji+Syuku&display=swap" rel="stylesheet" media="print" onload="this.media='all'">${kind === 'category' ? '' : usedHint(wazaId)}<style>${css}${extraCss}</style><noscript><style>.steps,.panel{display:none}</style></noscript>${structured}<script type="module" src="/${scriptName}"></script></head><body data-page="${kind}" data-waza="${wazaId}"><div id="game-container">${header}<main${busy ? ' aria-busy="true"' : ''}><div class="band${kind === 'records' || kind === 'catalog' ? '' : ' tech-band'}">${band}</div>${content}${bottomTabs(current)}</main></div>${footer}${settings}</body></html>`;
     const dest = join(outDir, path, 'index.html');
     mkdirSync(dirname(dest), { recursive: true });
     writeFileSync(dest, html);
   }
-  const commonRecordBody = `${modeTabs()}${loading}<div id="games-panel" role="tabpanel" aria-labelledby="tab-all" hidden><div id="record-summary"></div>${recent('最近の対局')}<section><div class="block-heading"><h3>よく使う技</h3><a class="quiet-link" href="/waza/">技図鑑</a></div><ul class="tech-usage" id="tech-usage"></ul><p class="stat-definition" id="usage-empty" hidden>対局で使った技が、ここに残ります。</p></section><p class="stat-definition storage-note">記録はこの端末・ブラウザに保存されます。</p></div>${tsume}`;
-  page({ title: '戦績', description: '対局の記録・棋譜・よく使う技と詰将棋の実績を振り返れます。', path: '/records/', kind: 'records', current: 'records', content: `<div class="page-heading"><h1>戦績</h1></div>${commonRecordBody}` });
+  // よく使う技の3つに添える絵。どの技が並ぶかは記録を読むまで決まらないので、全部を template に入れておく
+  const emblems = `<template id="tech-emblems">${WAZA_CATALOG.map(w => wazaIcon(w.id).replace('<svg', `<svg data-id="${w.id}"`)).join('')}</template>`;
+  page({ title: '戦績', description: '対局の記録・棋譜・よく使う技と詰将棋の実績を振り返れます。', path: '/records/', kind: 'records', current: 'records', busy: true,
+    band: `<div class="band-head"><h1>戦績</h1>${figures([['対局数', 0, '局'], ['勝率', '—']])}</div>${modeTabs()}`,
+    content: `${loading}<div class="panel" id="games-panel" role="tabpanel" aria-labelledby="tab-all">${gameList('最近の対局', '<p>まだ対局の記録がありません。</p><a class="play-link" href="/">将棋で遊ぶ</a>')}<section>${heading('よく使う技', `<a class="go" href="/waza/">技図鑑${arrow}</a>`)}<ul class="rows usage" id="tech-usage"></ul><p class="note" id="usage-empty">対局で使った技が、ここに残ります。</p></section><p class="note storage">記録はこの端末・ブラウザに保存されます。</p></div>${tsume}${emblems}` });
 
   const list = items => `<ul>${items.map(t => `<li>${withLinks(t)}</li>`).join('')}</ul>`;
-  const prosCons = (pros, weak) => `<h2>長所と弱点</h2><div class="pros-cons"><section class="pc-box pc-good"><h3><span class="pc-mark" aria-hidden="true">○</span>長所</h3>${list(pros)}</section><section class="pc-box pc-weak"><h3><span class="pc-mark" aria-hidden="true">！</span>弱点</h3>${list(weak)}</section></div>`;
-  const articleEnd = name => `<div class="try-play"><p>形を覚えたら、実際の対局で試してみませんか？</p><a class="play-link" href="/">将棋で遊ぶ</a></div><p class="article-feedback"><button type="button" data-feedback="${escapeHtml(name)}">${icon('feedback')}この解説の内容についてフィードバック</button></p>`;
-  /** 一覧の1行（アイコン＋名前＋読み＋説明）。usage は戦績がある人に出す「N回使用」の入れ物 */
-  const techRow = (id, name, kana, summary, usage = '') => `<a class="tech-row" href="${articlePath(id)}">${wazaIcon(id)}<span class="row-body"><span class="row-name">${name}<small>${kana}</small></span><span class="row-summary">${escapeHtml(summary)}</span>${usage}</span><span class="chevron" aria-hidden="true">›</span></a>`;
+  const prosCons = (pros, weak) => `<h2>長所と弱点</h2><dl class="pros-cons"><div class="good"><dt>長所</dt><dd>${list(pros)}</dd></div><div><dt>弱点</dt><dd>${list(weak)}</dd></div></dl>`;
+  const articleEnd = name => `<div class="try"><p>形を覚えたら、実際の対局で試してみませんか？</p><a class="play-link" href="/">将棋で遊ぶ</a></div><p class="feedback"><button type="button" data-feedback="${escapeHtml(name)}">${icon('feedback')}この解説の内容についてフィードバック</button></p>`;
+  /** 一覧の1行（絵＋名前＋読み＋説明）。times は記録がある人に出す「N回使用」の入れ物 */
+  const techRow = (id, { name, kana }, summary, times = '') => `<a class="tech" href="${articlePath(id)}"><span class="tech-figure">${wazaIcon(id)}${times}</span><span><span class="tech-name"><b>${name}</b><small>${kana}</small></span><span class="summary">${escapeHtml(summary)}</span></span>${arrow}</a>`;
+  const techRows = ids => `<ul class="rows">${ids.map(id => `<li>${techRow(id, catalogById[id], articles[id].summary)}</li>`).join('')}</ul>`;
+  /** 技のページの帯の上の段。1つ上の一覧へ戻るリンク */
+  const trail = (path, label, extra = '') => `<nav class="trail" aria-label="パンくず"><a class="back" href="${path}">${arrow}${label}</a>${extra}</nav>`;
+  const techName = ({ name, kana }) => `<div class="band-head"><div class="name"><h1>${name}</h1><p>${kana}</p></div></div>`;
   /** 記事に足す節。技の種類ごとに、持っている項目だけを出す */
   function extraSections(a, diagramHtml) {
     let html = '';
@@ -203,7 +218,9 @@ export async function generateRecordsPages({ outDir, scriptName }) {
     return html;
   }
   for (const w of WAZA_CATALOG) {
-    page({ title: `${w.name}の統計`, description: `${w.name}を使った対局の記録と棋譜。`, path: statisticsPath(w.id), kind: 'statistics', wazaId: w.id, content: `<nav class="breadcrumb" aria-label="パンくず"><a href="/records/">戦績</a> › 技の統計</nav><header class="stats-heading"><div><p class="article-kind">技の統計</p><h1>${w.name}</h1></div><a class="article-link" href="${articlePath(w.id)}">${icon('book')}解説を読む</a></header>${modeTabs(false)}${loading}<div id="games-panel" role="tabpanel" aria-labelledby="tab-all" hidden><div id="record-summary"></div><p class="stat-definition">使用率は、対象の対局のうちこの技を使った割合です。勝率は、この技を使った対局から将棋盤・引き分けを除いて計算します。</p>${recent('この技を使った対局')}</div>` });
+    page({ title: `${w.name}の統計`, description: `${w.name}を使った対局の記録と棋譜。`, path: statisticsPath(w.id), kind: 'statistics', wazaId: w.id, busy: true,
+      band: `${trail('/records/', '戦績', '<span>技の統計</span>')}<div class="band-head"><h1>${w.name}</h1><a class="band-link" href="${articlePath(w.id)}">解説を読む${arrow}</a></div>${figures([['使った対局', 0, '局'], ['使用率', '—'], ['勝率', '—']])}${modeTabs(false)}`,
+      content: `${loading}<div class="panel" id="games-panel" role="tabpanel" aria-labelledby="tab-all">${gameList('この技を使った対局', `<p>まだこの技の記録がありません。</p><a class="go" href="${articlePath(w.id)}">解説で形と狙いを見る${arrow}</a>`)}<p class="note storage">使用率は、対象の対局のうちこの技を使った割合です。勝率は、この技を使った対局から将棋盤・引き分けを除いて計算します。</p></div>` });
     const a = articles[w.id];
     if (!a || !a.sections.length || !a.description) throw new Error('Missing article: ' + w.id);
     const tab = tabOf[w.id];
@@ -219,9 +236,12 @@ export async function generateRecordsPages({ outDir, scriptName }) {
       if (legend) legendDone = true;
       return renderDiagram(d, legend ? pageMoves : null);
     };
-    page({ title: `${w.name}とは？形・狙い・指し方を図で解説`, description: a.description, path: articlePath(w.id), kind: 'article', wazaId: w.id, index: true, head: usedHint,
+    const tag = tagOf[w.id];
+    page({ title: `${w.name}とは？形・狙い・指し方を図で解説`, description: a.description, path: articlePath(w.id), kind: 'article', wazaId: w.id, index: true,
       breadcrumbs: [['将棋Web', '/'], [tab.h1, tab.path], [w.name, articlePath(w.id)]],
-      content: `<nav class="breadcrumb" aria-label="パンくず"><a href="/">将棋Web</a> › <a href="${tab.path}">${tab.h1}</a> › ${w.name}</nav><article class="tech-article"><header class="article-heading"><div class="article-kind">${WAZA_GROUPS.find(g => g.id === w.kind).name}${tagOf[w.id] ? `<a class="tech-tag" href="${articlePath(tagOf[w.id])}">${categories[tagOf[w.id]].name}</a>` : ''}</div><h1>${w.name}</h1><p class="article-kana">${w.kana}</p></header><p>${withLinks(a.intro)}</p>${diagramHtml(a.diagram)}${a.sections.map(([heading, body, spec]) => `<h2>${escapeHtml(heading)}</h2><p>${withLinks(body)}</p>${spec ? diagramHtml(spec) : ''}`).join('')}${extraSections(a, diagramHtml)}<aside class="personal-tech" id="personal-tech" hidden><div><p>あなたの記録</p><strong id="personal-count">0回</strong></div><a class="article-link" href="${statisticsPath(w.id)}">${icon('stats')}統計を見る</a></aside><h2>あわせて覚えたい技</h2><div class="related">${a.related.map(id => `<a href="${articlePath(id)}">${catalogById[id].name}</a>`).join('')}</div>${articleEnd(w.name)}</article>` });
+      // 「あなたの記録」は、この技を使ったことがある人にだけ出す
+      band: `${trail(tab.path, tab.h1, tag ? `<a class="tag" href="${articlePath(tag)}">${categories[tag].name}</a>` : '')}${techName(w)}<div class="mine" id="personal-tech" hidden><p>あなたの記録<b id="personal-count"></b></p><a class="band-link" href="${statisticsPath(w.id)}">統計を見る${arrow}</a></div>`,
+      content: `<article class="prose"><p>${withLinks(a.intro)}</p>${diagramHtml(a.diagram)}${a.sections.map(([heading, body, spec]) => `<h2>${escapeHtml(heading)}</h2><p>${withLinks(body)}</p>${spec ? diagramHtml(spec) : ''}`).join('')}${extraSections(a, diagramHtml)}<h2>あわせて覚えたい技</h2>${techRows(a.related)}</article>${articleEnd(w.name)}` });
   }
 
   // 居飛車・振り飛車のページ。技ではないので統計ページも「あなたの記録」も無い
@@ -243,19 +263,19 @@ export async function generateRecordsPages({ outDir, scriptName }) {
     const cell = (id, value) => `<td${id === current ? ' class="is-current"' : ''}>${[].concat(value).map(withLinks).join('<br>')}</td>`;
     return `<table class="compare"><thead><tr><td></td>${head('ibisha')}${head('furibisha')}</tr></thead><tbody>${sideComparison.map(([h, a, b]) => `<tr><th scope="row">${h}</th>${cell('ibisha', a)}${cell('furibisha', b)}</tr>`).join('')}</tbody></table>`;
   }
-  /** 囲いの小さなカード。[技のid, 一言] の一言は、記事と左右が逆の側に組むときに添える */
+  /** 囲いの一覧。[技のid, 一言] の一言は、記事と左右が逆の側に組むときに添える */
   const kakoiGrid = items => `<ul class="kakoi-grid">${items.map(item => {
     const [id, note] = [].concat(item);
     return `<li><a href="${articlePath(id)}">${wazaIcon(id)}<span>${catalogById[id].name}${note ? `<small>${escapeHtml(note)}</small>` : ''}</span></a></li>`;
   }).join('')}</ul>`;
   /** 図鑑に記事の無い戦法。名前と1行だけで、押せない */
-  const nameRows = items => `<ul class="name-rows">${items.map(([name, kana, text]) => `<li><span class="row-name">${escapeHtml(name)}<small>${escapeHtml(kana)}</small></span><span class="row-summary">${withLinks(text)}</span></li>`).join('')}</ul>`;
+  const nameRows = items => `<ul class="rows name-rows">${items.map(([name, kana, text]) => `<li><span class="tech-name"><b>${escapeHtml(name)}</b><small>${escapeHtml(kana)}</small></span><span class="summary">${withLinks(text)}</span></li>`).join('')}</ul>`;
   for (const [id, c] of Object.entries(categories)) {
     const tab = tabs.find(t => t.categories?.ids.includes(id));
     if (!tab) throw new Error('Missing tab: ' + id);
     const s = c.strategies;
     const body = `<p>${withLinks(c.intro)}</p>${rookMap(c.rookMap)}`
-      + `<h2>${s.heading}</h2><p>${withLinks(s.lead)}</p><ul class="tech-rows">${s.ids.map(i => `<li>${techRow(i, catalogById[i].name, catalogById[i].kana, articles[i].summary)}</li>`).join('')}</ul>`
+      + `<h2>${s.heading}</h2><p>${withLinks(s.lead)}</p>${techRows(s.ids)}`
       + (s.others ? `<h3 class="sub-head">${s.others[0]}</h3>${nameRows(s.others[1])}` : '')
       + `<h2>居飛車と振り飛車の違い</h2><p>${withLinks(c.difference)}</p>${comparison(id)}`
       + prosCons(c.pros, c.weak)
@@ -264,22 +284,23 @@ export async function generateRecordsPages({ outDir, scriptName }) {
       + `<h2>${c.closing[0]}</h2>${c.closing[1].map(text => `<p>${withLinks(text)}</p>`).join('')}`;
     page({ title: c.title, description: c.description, path: articlePath(id), kind: 'category', wazaId: id, index: true, extraCss: categoryCss,
       breadcrumbs: [['将棋Web', '/'], [tab.h1, tab.path], [c.name, articlePath(id)]],
-      content: `<nav class="breadcrumb" aria-label="パンくず"><a href="/">将棋Web</a> › <a href="${tab.path}">${tab.h1}</a> › ${c.name}</nav><article class="tech-article"><header class="article-heading"><div class="article-kind">戦法の分類</div><h1>${c.name}</h1><p class="article-kana">${c.kana}</p></header>${body}${articleEnd(c.name)}</article>` });
+      band: trail(tab.path, tab.h1) + techName(c), content: `<article class="prose">${body}</article>${articleEnd(c.name)}` });
   }
   /** 戦法一覧の末尾に置く、居飛車・振り飛車への入口。使った技の数え方と絞り込みの対象にはしない */
-  const categoryEntry = entry => entry ? `<section id="waza-categories" aria-labelledby="waza-categories-title"><h2 class="tech-subhead" id="waza-categories-title">${entry.heading}</h2><p class="tech-intro">${entry.intro}</p><ul class="tech-rows">${entry.ids.map(id => `<li>${techRow(id, categories[id].name, categories[id].kana, categories[id].summary)}</li>`).join('')}</ul></section>` : '';
+  const categoryEntry = entry => entry ? `<section id="waza-categories">${heading(entry.heading)}<p class="note">${entry.intro}</p><ul class="rows">${entry.ids.map(id => `<li>${techRow(id, categories[id], categories[id].summary)}</li>`).join('')}</ul></section>` : '';
 
   // 技図鑑は種類ごとのタブ。タブはそれぞれ別のページ（別のURL）
-  const wazaTabs = current => `<nav class="waza-tabs" aria-label="技の種類">${tabs.map(t => `<a href="${t.path}"${t.id === current ? ' aria-current="page"' : ''}>${t.label}<small>${t.ids.length}</small></a>`).join('')}</nav>`;
+  const wazaTabs = current => `<nav class="tabs" aria-label="技の種類">${tabs.map(t => `<a href="${t.path}"${t.id === current ? ' aria-current="page"' : ''}>${t.label}<small>${t.ids.length}</small></a>`).join('')}</nav>`;
   for (const t of tabs) {
     const rows = t.ids.map(id => {
-      const w = catalogById[id];
       if (!articles[id].summary) throw new Error('Missing summary: ' + id);
-      return `<li data-catalog-id="${id}">${techRow(id, w.name, w.kana, articles[id].summary, '<span class="row-usage" hidden></span>')}</li>`;
+      return `<li data-catalog-id="${id}">${techRow(id, catalogById[id], articles[id].summary, '<span class="times" hidden></span>')}</li>`;
     }).join('');
-    const usage = `<div class="usage-bar" id="collection-personal" hidden><div class="usage-head"><p class="usage-count">使った技<strong id="collection-used">0</strong><span>/ ${t.ids.length}</span></p><div class="usage-filter" role="group" aria-label="使用状況で絞り込む"><button type="button" data-usage="all" aria-pressed="true">すべて</button><button type="button" data-usage="used" aria-pressed="false">使った技</button><button type="button" data-usage="unused" aria-pressed="false">未使用</button></div></div><div class="usage-meter" aria-hidden="true"><span id="usage-meter"></span></div></div>`;
-    page({ title: t.title, description: t.description, path: t.path, kind: 'catalog', current: 'catalog', index: true, head: usedHint, breadcrumbs: [['将棋Web', '/'], [t.h1, t.path]],
-      content: `<nav class="breadcrumb" aria-label="パンくず"><a href="/">将棋Web</a> › ${t.h1}</nav><header class="article-heading"><p class="article-kind">将棋の技図鑑</p><h1>${t.h1}</h1></header>${wazaTabs(t.id)}<p class="tech-intro">${withLinks(t.intro)}</p>${usage}<ul class="tech-rows">${rows}</ul><p id="collection-empty" class="stat-definition" hidden>この条件に当てはまる技はありません。</p>${categoryEntry(t.categories)}` });
+    // 使った技の数は記録がある人にだけ出す。マスはこの種類の技の数だけ並べ、使った数だけ色を付ける
+    const used = `<dl class="figures used" id="collection-personal" hidden><div><dt>使った技</dt><dd><span id="collection-used">0</span><small>/ ${t.ids.length}</small></dd><dd class="cells" id="usage-cells" aria-hidden="true">${'<i></i>'.repeat(t.ids.length)}</dd></div></dl>`;
+    page({ title: t.title, description: t.description, path: t.path, kind: 'catalog', current: 'catalog', index: true, breadcrumbs: [['将棋Web', '/'], [t.h1, t.path]],
+      band: `<div class="band-head labeled"><div><p class="band-label">将棋の技図鑑</p><h1>${t.h1}</h1></div>${used}</div>${wazaTabs(t.id)}`,
+      content: `<p class="intro">${withLinks(t.intro)}</p><div class="filter" id="usage-filter" role="group" aria-label="使用状況で絞り込む" hidden><button type="button" data-usage="all" aria-pressed="true">すべて</button><button type="button" data-usage="used" aria-pressed="false">使った技</button><button type="button" data-usage="unused" aria-pressed="false">未使用</button></div><ul class="rows">${rows}</ul><p id="collection-empty" class="note empty" hidden>この条件に当てはまる技はありません。</p>${categoryEntry(t.categories)}` });
   }
   return paths;
 }
