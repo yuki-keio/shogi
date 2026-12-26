@@ -4,6 +4,11 @@
 
 公式サイト： **[https://shogi.yuki-lab.com/](https://shogi.yuki-lab.com/)**
 
+## 利用状況
+
+- 日本国内のWebサイトの人気順位で上位5,000に入っています（Google の公開データ「Chrome UX Report」2026年11月）。確認できた範囲では、この順位に入っている将棋の対局専用サイトは将棋Webだけです。[順位の一覧を見る](https://github.com/InternetHealthReport/crux-top-lists-country/blob/main/data/country/jp/202611.csv.gz)
+- 月間約17万人、1日平均約1万5千人が遊んでいます（Google アナリティクス、2026年11月28日〜12月25日）
+
 ## 機能
 
 - AI対戦モード：初心者でも遊びやすい「入門」から、有段者レベルの「伝説」まで幅広い難易度を用意しています。
