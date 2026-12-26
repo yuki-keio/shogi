@@ -1390,12 +1390,11 @@ body.online-lobby #controls {
 
 /* 設定アイコンボタン */
 .settings-icon-btn {
-    transition: color 0.2s, transform 0.3s ease;
+    transition: transform 0.3s ease;
 }
 
 /* 歯が6枚なので、60度なら回り終えた形が元と重なる（スマホは押したあともホバーの見た目が残る） */
 .settings-icon-btn:hover {
-    color: #3f2a1f;
     transform: rotate(60deg);
 }
 
