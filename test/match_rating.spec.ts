@@ -22,12 +22,13 @@ function nextCode() {
 async function setUpRoom(
   matchType: "matchmaking" | "invite",
   ranks: { a?: number | null; b?: number | null } = {},
+  uids: { a: string; b: string } = { a: UID_A, b: UID_B },
 ) {
   const code = nextCode();
   const stub = env.MATCH_ROOM.getByName(code);
   const created = await stub.createRoom({
     roomCode: code,
-    uid: UID_A,
+    uid: uids.a,
     displayName: null,
     sidePref: "sente",
     tcType: "per_move",
@@ -37,7 +38,7 @@ async function setUpRoom(
   });
   if (!created.ok) throw new Error("createRoom failed");
   const joined = await stub.join({
-    uid: UID_B,
+    uid: uids.b,
     displayName: null,
     bestRank: ranks.b === undefined ? START_RANK : ranks.b,
   });
@@ -167,6 +168,56 @@ describe("終局で実力値が動く", () => {
     const second = await setUpRoom("matchmaking");
     const again = await second.stub.resign({ side: "sente", uid: UID_A, expectedRevision: null });
     expect((again.ok ? again.match : null)!.gote_promoted).toBeNull();
+  });
+});
+
+describe("すぐ投了を繰り返したとき", () => {
+  // ▲7六歩 △3四歩 ▲2六歩 △8四歩
+  const MOVES = [
+    { type: "move" as const, fromX: 2, fromY: 6, toX: 2, toY: 5 },
+    { type: "move" as const, fromX: 6, fromY: 2, toX: 6, toY: 3 },
+    { type: "move" as const, fromX: 7, fromY: 6, toX: 7, toY: 5 },
+    { type: "move" as const, fromX: 1, fromY: 2, toX: 1, toY: 3 },
+  ];
+
+  /** UID_A が side の席で、両者合わせて plies 手指したところで投了する。内部レートの減りを返す */
+  async function resignAfter(plies: number, side: "sente" | "gote") {
+    const opponent = `cccccccc-3333-4333-8333-${String(roomSeq).padStart(12, "0")}`;
+    const uids = side === "sente" ? { a: UID_A, b: opponent } : { a: opponent, b: UID_A };
+    const { stub } = await setUpRoom("matchmaking", {}, uids);
+    for (let i = 0; i < plies; i++) {
+      const mover = i % 2 === 0 ? ("sente" as const) : ("gote" as const);
+      const moved = await stub.submitMove({
+        side: mover,
+        uid: mover === "sente" ? uids.a : uids.b,
+        expectedRevision: i,
+        move: MOVES[i],
+      });
+      expect(moved.ok).toBe(true);
+    }
+    const before = (await loadPlayer(env.DB, UID_A)).rating;
+    const result = await stub.resign({ side, uid: UID_A, expectedRevision: null });
+    expect(result.ok && result.match.result_reason).toBe("resign");
+    return before - (await loadPlayer(env.DB, UID_A)).rating;
+  }
+
+  beforeEach(async () => {
+    await env.DB
+      .prepare("INSERT INTO player_rating (uid, rating, best_rank, updated_at) VALUES (?1, ?2, ?3, ?4)")
+      .bind(UID_A, 1300, START_RANK, Date.now())
+      .run();
+  });
+
+  it("counts resigns by the resigner's own moves (0 or 1), from either seat", async () => {
+    // 自分の手が 0・1・1 の投了で3回。後手は両者合わせて3手でも自分は1手
+    expect(await resignAfter(0, "sente")).toBeGreaterThan(10);
+    expect(await resignAfter(2, "sente")).toBeGreaterThan(10);
+    expect(await resignAfter(3, "gote")).toBeGreaterThan(10);
+    expect(await resignAfter(1, "gote")).toBe(1);
+    expect(await resignAfter(3, "gote")).toBe(1);
+    // 自分が2手指していれば、すぐ投了ではない
+    expect(await resignAfter(3, "sente")).toBeGreaterThan(10);
+    expect(await resignAfter(4, "gote")).toBeGreaterThan(10);
   });
 });
 

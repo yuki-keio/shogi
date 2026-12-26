@@ -30,7 +30,7 @@ import type {
   TimeControlType,
 } from "./protocol";
 import type { Env } from "./env";
-import type { Score } from "./rating";
+import { QUICK_RESIGN_MAX_MOVES, type Score } from "./rating";
 import { applyMatchRating, type PlayerBefore } from "./rating_store";
 import { detectLines, FP_CANDIDATE, FP_NONE, parseLineConfig, wakeScorer } from "./fairplay";
 import {
@@ -182,6 +182,15 @@ function senteScoreFrom(winner: string | null): Score | null {
   if (winner === GOTE) return 0;
   if (winner === "draw") return 0.5;
   return null;
+}
+
+/** 投了した本人がまだ QUICK_RESIGN_MAX_MOVES 手までしか指していない投了か */
+function isQuickResign(row: MatchRow): boolean {
+  if (row.result_reason !== "resign") return false;
+  const { moveCount } = JSON.parse(row.state) as GameState;
+  // だれかと対戦は必ず平手で先手から指す。先手の手数は切り上げ、後手の手数は切り捨て
+  const resignerMoves = row.winner === GOTE ? Math.ceil(moveCount / 2) : Math.floor(moveCount / 2);
+  return resignerMoves <= QUICK_RESIGN_MAX_MOVES;
 }
 
 type WsAttachment = { side: Player; uid: string; openedAt: number };
@@ -787,6 +796,7 @@ export class MatchRoom extends DurableObject<Env> {
         senteUid,
         goteUid,
         senteScore,
+        quickResign: isQuickResign(row),
         nowMs,
       });
       if (!applied) return row;

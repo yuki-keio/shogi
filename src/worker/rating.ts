@@ -207,6 +207,20 @@ export function streakScale(gameNumberToday: number): number | "min" {
   return "min";
 }
 
+/** 投了した本人がこの手数までしか指していない投了を「すぐ投了」と数える（相手の手数は見ない） */
+export const QUICK_RESIGN_MAX_MOVES = 1;
+/** すぐ投了で普通どおりに減るのは、同じ日のこの回数まで */
+export const QUICK_RESIGN_FULL_LOSSES = 3;
+
+/**
+ * すぐ投了がその日の何回目か → 負けた側の変動の倍率。4回目以降は最小値（−1）。
+ * わざと投了を繰り返して実力値を下げるのを抑えるため。
+ * 🔴 勝った側には掛けない。勝った人は何もしていないので、増え方が急に小さくなる理由が分からない。
+ */
+export function quickResignScale(numberToday: number): number | "min" {
+  return numberToday <= QUICK_RESIGN_FULL_LOSSES ? 1 : "min";
+}
+
 /** 倍率をかけたあとの変動。0 に潰さず、符号を保ったまま最低 ±1 を残す */
 export function scaleDelta(delta: number, scale: number | "min"): number {
   if (delta === 0) return 0;
@@ -289,7 +303,7 @@ export function applyGame(params: {
   bestRank: number;
   opponentRating: number;
   score: Score;
-  /** COM戦なら 0.5、同じ相手との連戦なら 0.5 / 0.25 / "min" */
+  /** COM戦なら 0.5、同じ相手との連戦なら 0.5 / 0.25 / "min"、すぐ投了の4回目以降なら "min" */
   scales?: (number | "min")[];
 }): RatingOutcome {
   // 下限より下の記録が残っていることがある（下限を入れる前に付いたもの）。
@@ -335,6 +349,11 @@ export function pairKey(uidA: string, uidB: string): string {
 /** COM戦のカウント用の鍵。uid は英数字とハイフンだけなので 'COM' とは衝突しない */
 export function botPairKey(uid: string): string {
   return `${uid}|COM`;
+}
+
+/** すぐ投了の回数を数えるための鍵。'COM' と同じ理由で uid とは衝突しない */
+export function quickResignKey(uid: string): string {
+  return `${uid}|RESIGN`;
 }
 
 /** 画面に出すぶんだけをまとめた形。ロビーのカードと対局者バーが使う */

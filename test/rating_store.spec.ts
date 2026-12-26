@@ -119,6 +119,65 @@ describe("applyMatchRating", () => {
     expect(await pairGameNumber(env.DB, A, B, NOW + 24 * 3600 * 1000)).toBe(1);
   });
 
+  // 毎回ちがう相手に負ける（同じ相手との連戦の減衰が混ざらないように）
+  async function lose(n: number, opts: { quickResign?: boolean; nowMs?: number; loserIsGote?: boolean } = {}) {
+    const opponent = `cccccccc-3333-4333-8333-${String(n).padStart(12, "0")}`;
+    const before = await loadPlayer(env.DB, A);
+    const out = await applyMatchRating(env.DB, {
+      roomCode: `LOSE${String(n).padStart(6, "0")}`,
+      senteUid: opts.loserIsGote ? opponent : A,
+      goteUid: opts.loserIsGote ? A : opponent,
+      senteScore: opts.loserIsGote ? 1 : 0,
+      quickResign: opts.quickResign ?? true,
+      nowMs: opts.nowMs ?? NOW,
+    });
+    const winner = opts.loserIsGote ? out!.sente : out!.gote;
+    return { lost: before.rating - (await loadPlayer(env.DB, A)).rating, gained: winner.rating - INTERNAL_START };
+  }
+
+  async function setRating(uid: string, rating: number) {
+    await env.DB
+      .prepare("INSERT INTO player_rating (uid, rating, best_rank, updated_at) VALUES (?1, ?2, ?3, ?4)")
+      .bind(uid, rating, START_RANK, NOW)
+      .run();
+  }
+
+  it("shrinks only the loser's change from the 4th quick resign of the day, whichever seat they had", async () => {
+    await setRating(A, 1300);
+    for (let n = 1; n <= 3; n++) {
+      const { lost } = await lose(n, { loserIsGote: n % 2 === 0 });
+      expect(lost).toBeGreaterThan(10);
+    }
+    for (let n = 4; n <= 7; n++) {
+      const { lost, gained } = await lose(n, { loserIsGote: n % 2 === 0 });
+      expect(lost).toBe(1);
+      expect(gained).toBeGreaterThan(16); // 勝った側は普通どおり増える
+    }
+  });
+
+  it("neither counts nor shrinks ordinary losses, and starts over on the next JST day", async () => {
+    await setRating(A, 1300);
+    for (let n = 1; n <= 5; n++) {
+      expect((await lose(n, { quickResign: false })).lost).toBeGreaterThan(10);
+    }
+    for (let n = 6; n <= 8; n++) expect((await lose(n)).lost).toBeGreaterThan(10);
+    expect((await lose(9)).lost).toBe(1);
+    // すぐ投了でない負けは、上限に達したあとも普通どおり減る
+    expect((await lose(10, { quickResign: false })).lost).toBeGreaterThan(10);
+    // 日本時間の 23:59 はまだ同じ日、0:00 からは翌日
+    expect((await lose(11, { nowMs: Date.parse("2026-08-25T14:59:59Z") })).lost).toBe(1);
+    expect((await lose(12, { nowMs: Date.parse("2026-08-25T15:00:00Z") })).lost).toBeGreaterThan(10);
+  });
+
+  it("counts a quick resign once even when the same room is applied twice", async () => {
+    await setRating(A, 1300);
+    await lose(1);
+    await expect(lose(1)).rejects.toThrow();
+    await lose(2);
+    expect((await lose(3)).lost).toBeGreaterThan(10);
+    expect((await lose(4)).lost).toBe(1);
+  });
+
   it("skips games with a missing or self-matched uid", async () => {
     expect(
       await applyMatchRating(env.DB, {

@@ -16,6 +16,8 @@ import {
   INTERNAL_START,
   jstDateKey,
   pairKey,
+  quickResignKey,
+  quickResignScale,
   ratingView,
   START_RANK,
   streakScale,
@@ -87,6 +89,7 @@ export async function loadView(db: D1Database, uid: string): Promise<RatingView>
   return ratingView(player.rating, player.bestRank);
 }
 
+/** その日に key で記録した行の数（同じ相手との対局・COM戦・すぐ投了のどれも、これで数える） */
 async function countPairGames(db: D1Database, key: string, day: string): Promise<number> {
   const row = await db
     .prepare("SELECT COUNT(*) AS n FROM rated_game WHERE pair_key = ?1 AND played_on = ?2")
@@ -177,21 +180,26 @@ export async function applyMatchRating(
     goteUid: string;
     /** 先手から見た結果 */
     senteScore: Score;
+    /** 負けた側のすぐ投了で終わったか（QUICK_RESIGN_MAX_MOVES） */
+    quickResign?: boolean;
     nowMs: number;
   },
 ): Promise<MatchRatingResult | null> {
-  const { roomCode, senteUid, goteUid, senteScore, nowMs } = params;
+  const { roomCode, senteUid, goteUid, senteScore, quickResign = false, nowMs } = params;
   if (!senteUid || !goteUid || senteUid === goteUid) return null;
 
   const day = jstDateKey(nowMs);
   const key = pairKey(senteUid, goteUid);
-  const [players, priorGames] = await Promise.all([
+  const resignKey = quickResign ? quickResignKey(senteScore === 0 ? senteUid : goteUid) : null;
+  const [players, priorGames, priorResigns] = await Promise.all([
     loadPlayers(db, [senteUid, goteUid]),
     countPairGames(db, key, day),
+    resignKey ? countPairGames(db, resignKey, day) : 0,
   ]);
   const sente = players.get(senteUid)!;
   const gote = players.get(goteUid)!;
   const scale = streakScale(priorGames + 1);
+  const loserScales = resignKey ? [scale, quickResignScale(priorResigns + 1)] : [scale];
   const goteScore = (1 - senteScore) as Score;
 
   const senteOut = applyGame({
@@ -199,14 +207,14 @@ export async function applyMatchRating(
     bestRank: sente.bestRank,
     opponentRating: gote.rating,
     score: senteScore,
-    scales: [scale],
+    scales: senteScore === 0 ? loserScales : [scale],
   });
   const goteOut = applyGame({
     rating: gote.rating,
     bestRank: gote.bestRank,
     opponentRating: sente.rating,
     score: goteScore,
-    scales: [scale],
+    scales: goteScore === 0 ? loserScales : [scale],
   });
 
   await db.batch(
@@ -214,6 +222,8 @@ export async function applyMatchRating(
       db,
       [
         insertGame(db, roomCode, key, day, nowMs),
+        // すぐ投了は、対局の行とは別に投了した人の行も足して数える
+        ...(resignKey ? [insertGame(db, `${roomCode}|RESIGN`, resignKey, day, nowMs)] : []),
         upsert(db, senteUid, senteOut, senteScore, nowMs),
         upsert(db, goteUid, goteOut, goteScore, nowMs),
       ],
