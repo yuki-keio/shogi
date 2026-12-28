@@ -166,8 +166,8 @@ function ask(ctx, type, data) {
   return out;
 }
 
-function loadContext() {
-  const ctx = { performance, console, Math, Date, JSON, self: {} };
+function loadContext(clock = performance) {
+  const ctx = { performance: clock, console, Math, Date, JSON, self: {} };
   vm.createContext(ctx);
   const bridge = `
     globalThis.__api = {
@@ -376,8 +376,9 @@ test("50手目を過ぎたら作戦の手を探さない", () => {
 
 test("損な作戦の手は指さず、その行を休ませて見送りを数える", () => {
   // 四間飛車の1手目 ▲7六歩。後手の銀が6五にいて、突いた歩をただで取られる
+  // 時計を止める。負荷の高いマシンでは制限時間で読みが打ち切られ、見送りを数えないため
   for (const level of ["novice", "medium", "hard"]) {
-    const ctx = loadContext();
+    const ctx = loadContext({ now: () => 0 });
     const pos = position([]);
     const p = sq("6e");
     pos.board[p.y][p.x] = { type: "GI", owner: GOTE };

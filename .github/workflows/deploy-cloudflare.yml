@@ -30,6 +30,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Run tests
+        run: npm test
+        timeout-minutes: 15
+
       - name: Build static assets
         run: npm run build
 
