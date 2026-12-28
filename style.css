@@ -1279,14 +1279,6 @@ label.settings-item { cursor: pointer; }
     }
 }
 
-/* 通信対戦: 対局開始前のロビーでは盤面まわりを表示しない */
-body.online-lobby #board-area,
-body.online-lobby #footer-info,
-body.online-lobby #kifu-bar,
-body.online-lobby #controls {
-    display: none;
-}
-
 /* QR・遊び方・持ち時間・AI難易度・棋譜モーダル（.settings-modal のパターンを共用） */
 #friend-qr-modal,
 #friend-guide-modal,
@@ -1829,7 +1821,6 @@ body.modal-open .menu-icon-btn {
 
 /* ハンバーガーメニュー */
 .menu-icon-btn {
-    cursor: pointer;
     transition: color 0.2s;
 }
 

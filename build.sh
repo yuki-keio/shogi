@@ -416,6 +416,31 @@ node build-pages.mjs \
 	--online-js="$ONLINE_JS_BUNDLED" \
 	--records-js="$RECORDS_PAGE_BUNDLED"
 
+for script in "$JS_BUNDLED" "$TSUME_JS_BUNDLED" "$ONLINE_JS_BUNDLED" "$AI_WORKER_BUNDLED" "$YANEURAOU_WORKER_BUNDLED"; do
+	if head -c 400 "$DIST_DIR/$script" | grep -qE "^[[:space:]]*[\"']use strict[\"']"; then
+		echo "ビルド失敗: ${script} の先頭に \"use strict\" が付いています。このまま公開すると広告枠の処理などが実行時エラーになります" >&2
+		echo "直し方: esbuild に --tsconfig-raw='{}' を付け、連結は shogi.js・online-match.js を先にする" >&2
+		exit 1
+	fi
+done
+
+relative_assets=$(cd "$DIST_DIR" && grep -rnoE --include='*.html' --include="$JS_BUNDLED" --include="$TSUME_JS_BUNDLED" --include="$ONLINE_JS_BUNDLED" --exclude-dir=gunjin \
+	"[\"'\`(](\.\.?/)*(images|sounds)/[^\"'\`)]*" . || true)
+if [ -n "$relative_assets" ]; then
+	echo "ビルド失敗: 画像・音の参照が相対パスです。/board/ などで読み込めないので /images/... の形にすること" >&2
+	head -n 10 <<<"$relative_assets" >&2
+	exit 1
+fi
+
+for page in index.html board/index.html online/index.html tsume/index.html; do
+	scripts=$(tr '\n' ' ' <"$DIST_DIR/$page" | grep -oE '<script[^>]* src="/(shogi|shogi-tsume|online-match)\.[^>]*>' || true)
+	if [[ "${scripts%%>*}" != *"src=\"/${JS_BUNDLED}\""* ]] || grep -qvE ' defer[ >=]' <<<"$scripts"; then
+		echo "ビルド失敗: ${page} の <script> は shogi.js を先頭にし、すべてに defer を付けること（起動の順番が崩れて動かなくなる）" >&2
+		echo "$scripts" >&2
+		exit 1
+	fi
+done
+
 # CACHE_NAME はビルドで書き換えない。名前を変えると activate で全捨てになり、
 # 中身が変わっていない 3MB 超を毎デプロイで入れ直すことになる（service-worker.js 冒頭を参照）
 # やねうら王のWASM(/yaneuraou/<variant>/)はここで書き換えない。先読みリストから外し、
