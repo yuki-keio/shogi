@@ -33,7 +33,6 @@ tsume-solver.*.js
 # Backup
 yaneuraou_SAB_backup_20260105/
 
-AGENTS.md
 .claude/worktrees/
 
 # 詰将棋エンジンのビルド成果物（CIでキャッシュ／ローカルで再生成）

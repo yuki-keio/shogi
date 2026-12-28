@@ -217,7 +217,6 @@ describe("drop rules", () => {
 
 describe("game end detection", () => {
   it("detects checkmate (dragon + gold mate)", () => {
-    // Same shape as the manual-test snippet in notes.md.
     const state = buildState({
       pieces: [
         { x: 4, y: 0, type: "OU", owner: GOTE },

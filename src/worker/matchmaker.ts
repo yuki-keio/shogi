@@ -63,7 +63,7 @@ const BLOCK_KEY_RE = /^[0-9a-f]{16}$/;
 // 実力値の差の許容幅 = 200 + 10×秒 + 0.1×秒²（30秒で590・1分で1160・1分半で1910。上限なし）。
 // 秒は2人のうち長く待っている方の待ち秒数で、人の少ない時間帯は quietHourFactor の倍率で速く数える。
 // 2026-10-17 までの「1秒に25ずつ・30秒で誰とでも」では、三段以上の46%が差500以上の相手と当たっていた。
-// 対局記録5日分（10/12〜17・23,894局）で組み直した試算と、決めた理由は rating-spec §9
+// 対局記録5日分（10/12〜17・23,894局）で組み直した試算で決めた
 const MATCH_WINDOW_BASE = 200;
 const MATCH_WINDOW_PER_SEC = 10;
 const MATCH_WINDOW_PER_SEC_SQ = 0.1;
@@ -215,7 +215,7 @@ export type Outcome = { day: string; band: string; hours: HourBand; waitFrom: nu
 export const RESTRICTED_BAND = "restricted";
 type BandSource = number | null | undefined | typeof RESTRICTED_BAND;
 
-/** 実力値の帯。rating-spec §9 の試算と同じ4区分（境目は RANKS の初段・三段・六段の下限） */
+/** 実力値の帯。4区分で、境目は RANKS の初段・三段・六段の下限 */
 export function ratingBand(rating: BandSource): string {
   if (rating === RESTRICTED_BAND) return RESTRICTED_BAND;
   if (typeof rating !== "number") return "unknown";
