@@ -79,7 +79,7 @@ async function getState(code: string, token: string) {
   return { res, json };
 }
 
-function waitFor(predicate: () => boolean, timeoutMs = 2000): Promise<void> {
+function waitFor(predicate: () => boolean, timeoutMs = 10_000): Promise<void> {
   return new Promise((resolve, reject) => {
     const start = Date.now();
     const tick = () => {

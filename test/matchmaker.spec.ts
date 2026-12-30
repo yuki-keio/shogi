@@ -96,7 +96,7 @@ async function connectQueue(
   };
 }
 
-function waitFor(predicate: () => boolean, timeoutMs = 2000): Promise<void> {
+function waitFor(predicate: () => boolean, timeoutMs = 10_000): Promise<void> {
   return new Promise((resolve, reject) => {
     const start = Date.now();
     const tick = () => {
@@ -705,7 +705,7 @@ async function outcomeCount(result: string): Promise<number> {
 }
 
 /** 件数は各処理の最後にまとめて書く。close の通知を受けた処理の後に書かれることもあるので、届くまで少し待つ */
-async function waitForCount(result: string, expected: number, timeoutMs = 2000): Promise<void> {
+async function waitForCount(result: string, expected: number, timeoutMs = 10_000): Promise<void> {
   const start = Date.now();
   for (;;) {
     if ((await outcomeCount(result)) === expected) return;

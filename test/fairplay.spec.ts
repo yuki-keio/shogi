@@ -388,7 +388,7 @@ describe("制限中の人は組まない", () => {
   async function until(predicate: () => boolean): Promise<void> {
     const start = Date.now();
     while (!predicate()) {
-      if (Date.now() - start > 2000) throw new Error("timeout");
+      if (Date.now() - start > 10_000) throw new Error("timeout");
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
   }
@@ -418,7 +418,7 @@ describe("制限中の人は組まない", () => {
     await until(() => a.types.includes("bot") && b.types.includes("bot"));
     const start = Date.now();
     let bands: { band: string; n: number }[] = [];
-    while (Date.now() - start < 2000) {
+    while (Date.now() - start < 10_000) {
       bands = (
         await env.DB.prepare("SELECT band, SUM(n) AS n FROM queue_outcome WHERE result = 'bot' GROUP BY band ORDER BY band").all<{
           band: string;

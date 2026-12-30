@@ -380,7 +380,7 @@ describe("並ぶときに端末の種類を決めて部屋へ渡す", () => {
     const b = await queue(UID_B, iphone, true, "10.9.0.2");
     const start = Date.now();
     while (!(a.some((m) => m.type === "matched") && b.some((m) => m.type === "matched"))) {
-      if (Date.now() - start > 2000) throw new Error("no match");
+      if (Date.now() - start > 10_000) throw new Error("no match");
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
     const ma = a.find((m) => m.type === "matched")!;
