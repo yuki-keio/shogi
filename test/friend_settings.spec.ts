@@ -12,6 +12,7 @@ import {
 } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import type { MatchPayload } from "../src/worker/protocol";
+import { stopClock } from "./stop-clock";
 
 const UID_A = "aaaaaaaa-1111-4111-8111-111111111111";
 const UID_B = "bbbbbbbb-2222-4222-8222-222222222222";
@@ -238,6 +239,8 @@ describe("pre-join settings updates", () => {
 });
 
 describe("time control (server-authoritative)", () => {
+  stopClock();
+
   it("arms the first mover's clock when the opponent joins", async () => {
     const before = Date.now();
     const { json: created } = await createRoom({ tc: { type: "per_move", seconds: 10 } });

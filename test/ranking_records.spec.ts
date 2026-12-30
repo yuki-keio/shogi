@@ -11,6 +11,7 @@ import { applyBotRating, applyMatchRating, touchPlayer } from "../src/worker/rat
 import { firstStrategies, saveStrategies } from "../src/worker/strategies";
 import { signBotTicket } from "../src/worker/token";
 import type { Move } from "../src/worker/shogi_engine";
+import { stopClock } from "./stop-clock";
 
 const A = "aaaaaaaa-1111-4111-8111-111111111111";
 const B = "bbbbbbbb-2222-4222-8222-222222222222";
@@ -181,6 +182,8 @@ describe("週間のポイント", () => {
 });
 
 describe("使った戦法", () => {
+  stopClock();
+
   it("それぞれが最初に組んだ戦法を1つ選ぶ", () => {
     expect(firstStrategies(["2h6h", "8b5b"])).toEqual({ sente: "a", gote: "b" });
     expect(firstStrategies(["2h6h", "8b5b", "6h5h"])).toEqual({ sente: "a", gote: "b" });

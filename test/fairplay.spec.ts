@@ -24,6 +24,7 @@ import {
 import { saveGameRecord, type GameRecord } from "../src/worker/game_record";
 import { choosePair, outcomeOf, ratingBand, RESTRICTED_BAND } from "../src/worker/matchmaker";
 import { START_RANK } from "../src/worker/rating";
+import { stopClock } from "./stop-clock";
 
 const CONFIG = parseLineConfig(JSON.stringify(fixture))!;
 const UID_A = "aaaaaaaa-1111-4111-8111-111111111111";
@@ -296,6 +297,8 @@ async function fpState(uid: string): Promise<{ fp_state: number; fp_lines: strin
 }
 
 describe("候補への切り替え", () => {
+  stopClock();
+
   it("marks the fresh flag only on a new number's first game", async () => {
     await playGame();
     expect((await fairplayRows()).map((r) => r.fresh)).toEqual([1, 1]);

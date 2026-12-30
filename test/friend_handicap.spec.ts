@@ -4,6 +4,7 @@ import { env, SELF, runDurableObjectAlarm, runInDurableObject } from "cloudflare
 import { describe, expect, it } from "vitest";
 import { MatchRoom } from "../src/worker/match_room";
 import type { MatchPayload, PublicRoomInfo } from "../src/worker/protocol";
+import { stopClock } from "./stop-clock";
 
 const HOST = "aaaaaaaa-3333-4333-8333-aaaaaaaaaaaa";
 const GUEST = "bbbbbbbb-4444-4444-8444-bbbbbbbbbbbb";
@@ -42,6 +43,8 @@ const SENTE_MOVE = { type: "move", fromX: 2, fromY: 6, toX: 2, toY: 5 };
 const GOTE_MOVE = { type: "move", fromX: 2, fromY: 2, toX: 2, toY: 3 };
 
 describe("friend handicaps", () => {
+  stopClock();
+
   // 駒落ちは駒を減らす人（上手）が後手の席に着き、先に指す。招待した人の先手・後手の希望は平手でだけ使う
   it.each([
     ["sente", "host", "gote"],

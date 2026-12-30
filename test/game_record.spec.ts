@@ -16,6 +16,7 @@ import {
 } from "../src/worker/game_record";
 import { START_RANK } from "../src/worker/rating";
 import type { MatchRoom } from "../src/worker/match_room";
+import { stopClock } from "./stop-clock";
 
 const UID_A = "aaaaaaaa-1111-4111-8111-111111111111";
 const UID_B = "bbbbbbbb-2222-4222-8222-222222222222";
@@ -146,6 +147,8 @@ describe("画面側から届く値の丸め", () => {
 });
 
 describe("終局すると対局記録が1行入る", () => {
+  stopClock();
+
   it("records a 人間どうしの対局 after the end-of-game alarm", async () => {
     const { code, stub } = await setUpRoom("matchmaking");
     const first = await stub.submitMove({
