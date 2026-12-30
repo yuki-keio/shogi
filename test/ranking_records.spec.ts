@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-// ランキングに使う記録：週の始まりの実力値、使った戦法、名前と表示設定。
+// ランキングに使う記録：週の始まりの実力値と週間のポイント、使った戦法、名前と表示設定。
 
 import { createExecutionContext, env, runDurableObjectAlarm, waitOnExecutionContext } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/worker/index";
 import type { Env } from "../src/worker/env";
-import { INTERNAL_START, rankOf, START_RANK, weekNo, type Score } from "../src/worker/rating";
+import { displayRating, INTERNAL_START, rankOf, START_RANK, weekNo, type Score } from "../src/worker/rating";
 import { applyBotRating, applyMatchRating, touchPlayer } from "../src/worker/rating_store";
 import { firstStrategies, saveStrategies } from "../src/worker/strategies";
 import { signBotTicket } from "../src/worker/token";
@@ -22,7 +22,7 @@ const WEEK = weekNo(MONDAY);
 type Stored = {
   rating: number; updated_at: number; name: string | null; rank_hidden: number; strat: string;
   wk: number | null; wk_rating: number | null; wk_games: number; wk_prev_at: number | null;
-  pw_rating: number | null; pw_games: number;
+  wk_beaten: number; pw_beaten: number;
 };
 const stored = (uid = A) =>
   env.DB.prepare("SELECT * FROM player_rating WHERE uid = ?1").bind(uid).first<Stored>();
@@ -58,11 +58,11 @@ describe("週の記録", () => {
   it("初めての1局では、始まりの実力値を初期値にする", async () => {
     await play(MONDAY + HOUR);
     expect(await stored()).toMatchObject({
-      wk: WEEK, wk_rating: INTERNAL_START, wk_games: 1, wk_prev_at: 0, pw_rating: null, pw_games: 0,
+      wk: WEEK, wk_rating: INTERNAL_START, wk_games: 1, wk_prev_at: 0,
     });
   });
 
-  it("同じ週の2局目からは始まりの実力値を変えず、翌週の1局目で前の週へ移す", async () => {
+  it("同じ週の2局目からは始まりの実力値を変えず、翌週の1局目で始め直す", async () => {
     await play(MONDAY + HOUR);
     await play(MONDAY + 2 * DAY);
     expect(await stored()).toMatchObject({ wk: WEEK, wk_rating: INTERNAL_START, wk_games: 2, wk_prev_at: 0 });
@@ -70,15 +70,7 @@ describe("週の記録", () => {
     const start = await play(MONDAY + 7 * DAY);
     expect(start).not.toBe(INTERNAL_START);
     expect(await stored()).toMatchObject({
-      wk: WEEK + 1, wk_rating: start, wk_games: 1, wk_prev_at: MONDAY + 2 * DAY, pw_rating: INTERNAL_START, pw_games: 2,
-    });
-  });
-
-  it("1週空いたら、前の週の記録は残さない", async () => {
-    await play(MONDAY + HOUR);
-    const start = await play(MONDAY + 14 * DAY);
-    expect(await stored()).toMatchObject({
-      wk: WEEK + 2, wk_rating: start, wk_games: 1, wk_prev_at: MONDAY + HOUR, pw_rating: null, pw_games: 0,
+      wk: WEEK + 1, wk_rating: start, wk_games: 1, wk_prev_at: MONDAY + 2 * DAY,
     });
   });
 
@@ -86,7 +78,7 @@ describe("週の記録", () => {
     await seed(A);
     await play(MONDAY + HOUR);
     expect(await stored()).toMatchObject({
-      wk: WEEK, wk_rating: 1100, wk_games: 1, wk_prev_at: MONDAY - 10 * DAY, pw_rating: null, pw_games: 0,
+      wk: WEEK, wk_rating: 1100, wk_games: 1, wk_prev_at: MONDAY - 10 * DAY, wk_beaten: 1500, pw_beaten: 0,
     });
   });
 
@@ -101,10 +93,10 @@ describe("週の記録", () => {
     await touchPlayer(env.DB, A, MONDAY + 8 * DAY);
     expect(await stored()).toMatchObject({
       rating: start, updated_at: MONDAY + 8 * DAY,
-      wk: WEEK + 1, wk_rating: start, wk_games: 0, wk_prev_at: MONDAY + HOUR, pw_rating: INTERNAL_START, pw_games: 1,
+      wk: WEEK + 1, wk_rating: start, wk_games: 0, wk_prev_at: MONDAY + HOUR,
     });
     await play(MONDAY + 9 * DAY);
-    expect(await stored()).toMatchObject({ wk_rating: start, wk_games: 1, wk_prev_at: MONDAY + HOUR, pw_games: 1 });
+    expect(await stored()).toMatchObject({ wk_rating: start, wk_games: 1, wk_prev_at: MONDAY + HOUR });
   });
 
   it("二重に届いた対局では、週の記録も動かない", async () => {
@@ -113,6 +105,68 @@ describe("週の記録", () => {
     const once = await stored();
     await expect(applyMatchRating(env.DB, { ...game, nowMs: MONDAY + 7 * DAY })).rejects.toThrow();
     expect(await stored()).toEqual(once);
+  });
+});
+
+describe("週間のポイント", () => {
+  const beaten = async (uid = A) => {
+    const row = (await stored(uid))!;
+    return [row.wk_beaten, row.pw_beaten];
+  };
+
+  it("人に勝つと、相手の対局前の実力値が足される。負けと引き分けでは増えも減りもしない", async () => {
+    await seed(A, { rating: 1200 });
+    await seed(B, { rating: 1300 });
+    await play(MONDAY, 1);
+    expect([await beaten(A), await beaten(B)]).toEqual([[displayRating(1300), 0], [0, 0]]);
+
+    const winner = displayRating((await stored(A))!.rating);
+    await play(MONDAY + HOUR, 0);
+    await play(MONDAY + 2 * HOUR, 0.5);
+    expect([await beaten(A), await beaten(B)]).toEqual([[displayRating(1300), 0], [winner, 0]]);
+  });
+
+  it("同じ相手との連戦でも減らさない", async () => {
+    let total = 0;
+    for (let i = 0; i < 5; i++) {
+      total += displayRating((await stored(B))?.rating ?? INTERNAL_START);
+      await play(MONDAY + i * HOUR);
+    }
+    expect(await beaten()).toEqual([total, 0]);
+  });
+
+  it("COM戦では、実力値が動いても動かなくても増えない", async () => {
+    await play(MONDAY + HOUR);
+    await applyBotRating(env.DB, { ticketId: "t", uid: A, score: 1, comRating: 1300, nowMs: MONDAY + 2 * HOUR });
+    await touchPlayer(env.DB, A, MONDAY + 3 * HOUR);
+    expect(await beaten()).toEqual([1500, 0]);
+    await applyBotRating(env.DB, { ticketId: "u", uid: B, score: 1, comRating: 1300, nowMs: MONDAY + 2 * HOUR });
+    expect(await beaten(B)).toEqual([0, 0]);
+  });
+
+  it("日曜の終わりまでがその週で、次の週の最初の対局で前の週へ移る", async () => {
+    await play(MONDAY + 7 * DAY - 1);
+    expect(await beaten()).toEqual([1500, 0]);
+    await play(MONDAY + 7 * DAY, 0);
+    expect(await beaten()).toEqual([0, 1500]);
+    await play(MONDAY + 8 * DAY);
+    const [now] = await beaten();
+    expect(now).toBeGreaterThan(0);
+    expect(await beaten()).toEqual([now, 1500]);
+  });
+
+  it("次の週の最初がCOM戦でも前の週へ移る", async () => {
+    await play(MONDAY + HOUR);
+    await touchPlayer(env.DB, A, MONDAY + 7 * DAY);
+    expect(await beaten()).toEqual([0, 1500]);
+    await touchPlayer(env.DB, A, MONDAY + 8 * DAY);
+    expect(await beaten()).toEqual([0, 1500]);
+  });
+
+  it("1週空いたら、前の週のポイントは残さない", async () => {
+    await play(MONDAY + HOUR);
+    await play(MONDAY + 14 * DAY, 0);
+    expect(await stored()).toMatchObject({ wk: WEEK + 2, wk_prev_at: MONDAY + HOUR, wk_beaten: 0, pw_beaten: 0 });
   });
 });
 

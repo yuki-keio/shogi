@@ -13,6 +13,7 @@ import {
   applyGame,
   botPairKey,
   BOT_SCALE,
+  displayRating,
   INTERNAL_START,
   jstDateKey,
   pairKey,
@@ -114,27 +115,35 @@ export async function botGamesToday(db: D1Database, uid: string, nowMs: number):
 }
 
 /**
- * 週の列を今週（?1）に進める。今週の1局目なら、前の週の記録を pw_* へ移し、対局前の実力値を週の始まりにする。
+ * 週の列を今週（?1）に進める。今週の1局目なら、前の週の合計を pw_beaten へ移し、対局前の実力値を週の始まりにする。
  * 値はすべて更新前の行から計算される（SQLite の UPDATE）ので、式の順番に意味はない
  */
-const rollWeek = (games: 0 | 1) => `
+const rollWeek = (games: 0 | 1, beaten: "?10" | "0") => `
          wk = ?1,
          wk_rating = CASE wk WHEN ?1 THEN wk_rating ELSE rating END,
          wk_games = CASE wk WHEN ?1 THEN wk_games ELSE 0 END + ${games},
          wk_prev_at = CASE wk WHEN ?1 THEN wk_prev_at ELSE updated_at END,
-         pw_rating = CASE wk WHEN ?1 THEN pw_rating WHEN ?1 - 1 THEN wk_rating END,
-         pw_games = CASE wk WHEN ?1 THEN pw_games WHEN ?1 - 1 THEN wk_games ELSE 0 END`;
+         wk_beaten = CASE wk WHEN ?1 THEN wk_beaten ELSE 0 END + ${beaten},
+         pw_beaten = CASE wk WHEN ?1 THEN pw_beaten WHEN ?1 - 1 THEN wk_beaten ELSE 0 END`;
 
-function upsert(db: D1Database, before: PlayerRating, outcome: RatingOutcome, score: Score, nowMs: number) {
+function upsert(
+  db: D1Database,
+  before: PlayerRating,
+  outcome: RatingOutcome,
+  score: Score,
+  nowMs: number,
+  /** 勝った相手の実力値。勝っていない対局とCOM戦は 0 */
+  beaten: number,
+) {
   // 戦績は加算、実力値と到達最高段級位は算出済みの絶対値で置く。
   // 同じ人が同時に2局を終えることはない（1人は1部屋にしか入れない）ので、
   // 読んでから書くまでの間に別の対局が割り込む筋は実質ない。
   return db
     .prepare(
       `INSERT INTO player_rating
-         (uid, rating, best_rank, wins, losses, draws, updated_at, wk, wk_rating, wk_games, wk_prev_at)
-         VALUES (?2, ?3, ?4, ?5, ?6, ?7, ?8, ?1, ?9, 1, 0)
-       ON CONFLICT(uid) DO UPDATE SET ${rollWeek(1)},
+         (uid, rating, best_rank, wins, losses, draws, updated_at, wk, wk_rating, wk_games, wk_prev_at, wk_beaten)
+         VALUES (?2, ?3, ?4, ?5, ?6, ?7, ?8, ?1, ?9, 1, 0, ?10)
+       ON CONFLICT(uid) DO UPDATE SET ${rollWeek(1, "?10")},
          rating = ?3, best_rank = ?4,
          wins = wins + ?5, losses = losses + ?6, draws = draws + ?7,
          updated_at = ?8`,
@@ -149,13 +158,14 @@ function upsert(db: D1Database, before: PlayerRating, outcome: RatingOutcome, sc
       score === 0.5 ? 1 : 0,
       nowMs,
       before.rating,
+      beaten,
     );
 }
 
 /** 実力値が動かないCOM戦（初段以上）。30日以内に対局した人として数えるための時刻と、週だけを進める */
 export async function touchPlayer(db: D1Database, uid: string, nowMs: number): Promise<void> {
   await db
-    .prepare(`UPDATE player_rating SET ${rollWeek(0)}, updated_at = ?3 WHERE uid = ?2`)
+    .prepare(`UPDATE player_rating SET ${rollWeek(0, "0")}, updated_at = ?3 WHERE uid = ?2`)
     .bind(weekNo(nowMs), uid, nowMs)
     .run();
 }
@@ -266,8 +276,9 @@ export async function applyMatchRating(
         insertGame(db, roomCode, key, day, nowMs),
         // すぐ投了は、対局の行とは別に投了した人の行も足して数える
         ...(resignKey ? [insertGame(db, `${roomCode}|RESIGN`, resignKey, day, nowMs)] : []),
-        upsert(db, sente, senteOut, senteScore, nowMs),
-        upsert(db, gote, goteOut, goteScore, nowMs),
+        // 画面の説明（勝つと「相手の実力値÷100」）と合わなくなるので、連戦の倍率は掛けない
+        upsert(db, sente, senteOut, senteScore, nowMs, senteScore === 1 ? displayRating(gote.rating) : 0),
+        upsert(db, gote, goteOut, goteScore, nowMs, goteScore === 1 ? displayRating(sente.rating) : 0),
       ],
       nowMs,
     ),
@@ -310,7 +321,7 @@ export async function applyBotRating(
     scales: [BOT_SCALE],
   });
   await db.batch(
-    withPrune(db, [insertGame(db, ticketId, key, day, nowMs), upsert(db, player, outcome, score, nowMs)], nowMs),
+    withPrune(db, [insertGame(db, ticketId, key, day, nowMs), upsert(db, player, outcome, score, nowMs, 0)], nowMs),
   );
   return outcome;
 }
