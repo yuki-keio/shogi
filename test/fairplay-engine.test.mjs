@@ -63,7 +63,9 @@ test("refuses to patch an engine other than the one the thresholds were measured
   assert.throws(() => patchEngine(changed), /測り直して/);
 });
 
-test("the patched engine scores exactly like the original and fits in memory", async () => {
+test("the patched engine scores exactly like the original and fits in memory", async (t) => {
+  // エンジンは経過時間で読み方を変えるので、マシンが遅いと結果がぶれる。計算中に時計が進まない Workers に合わせて止める
+  t.mock.method(process, "hrtime", () => [0, 0]);
   const source = readFileSync(SOURCE);
   const original = await startEngine(source);
   const patched = await startEngine(patchEngine(source));

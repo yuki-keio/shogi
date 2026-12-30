@@ -82,9 +82,9 @@ const count = (kind: string) =>
   env.DB.prepare("SELECT n FROM name_review_daily WHERE kind = ?1 ORDER BY day DESC").bind(kind).first<number>("n");
 
 /** 名前を決めたときの確認。返事の後に続く審査が終わるまで待ってから返す */
-async function check(name: string, { rejected = [] as unknown, ip = IP, wait = 8000, e = testEnv } = {}) {
+async function check(name: string, { rejected = [] as unknown, ip = IP, e = testEnv } = {}) {
   const ctx = createExecutionContext();
-  const result = await checkName(e, ctx, name, rejected, ip, Date.now() + wait);
+  const result = await checkName(e, ctx, name, rejected, ip, Date.now() + 8000);
   await waitOnExecutionContext(ctx);
   return result;
 }
@@ -197,19 +197,28 @@ describe("名前を決めたとき", () => {
 
   it("期限までに終わらなければ、そこまでの結果で答え、審査は続けて結果を保存する", async () => {
     await enable();
-    const slow = (verdict: string) => () => new Promise<Response>((r) => setTimeout(() => r(answer(verdict)), 400));
-    stubNetwork({ sonnet: slow("HIDE"), opus: "HIDE" });
-    const started = Date.now();
-    const ctx = createExecutionContext();
+    // 返事は、期限が来て checkName が答えた後に出す
+    let reply: (() => void) | undefined;
+    const held = (verdict: string) => () => new Promise<Response>((r) => { reply = () => r(answer(verdict)); });
+    const replyLater = async () => {
+      await vi.waitUntil(() => reply, { timeout: 10_000 });
+      reply!();
+      reply = undefined;
+    };
+    stubNetwork({ sonnet: held("HIDE"), opus: "HIDE" });
+    let ctx = createExecutionContext();
     // Sonnet の返事の前に期限が来たら辞書
-    expect(await checkName(testEnv, ctx, "ittemita", [], IP, started + 100)).toEqual({ ok: true });
-    expect(Date.now() - started).toBeLessThan(350);
+    expect(await checkName(testEnv, ctx, "ittemita", [], IP, Date.now() + 100)).toEqual({ ok: true });
+    await replyLater();
     await waitOnExecutionContext(ctx);
     expect(await saved("ittemita")).toMatchObject({ verdict: "hide", confirmed: 1 });
 
     // Sonnet が「隠す」とした後、確認の途中で期限が来たら使えない
-    stubNetwork({ sonnet: "HIDE", opus: slow("ALLOW") });
-    expect(await check("ittemite", { wait: 200 })).toEqual({ ok: false });
+    stubNetwork({ sonnet: "HIDE", opus: held("ALLOW") });
+    ctx = createExecutionContext();
+    expect(await checkName(testEnv, ctx, "ittemite", [], IP, Date.now() + 1500)).toEqual({ ok: false });
+    await replyLater();
+    await waitOnExecutionContext(ctx);
     expect(await saved("ittemite")).toMatchObject({ verdict: "allow", confirmed: 1 });
   });
 

@@ -10,11 +10,18 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
-import { performance } from "node:perf_hooks";
 import { applyMove, createInitialGameState, getBoardHash, SENTE, GOTE } from "../src/worker/shogi_engine.ts";
 
 // 修正前は同じ局面で約1秒（速い Mac）。修正後は1ミリ秒前後
 const LIMIT_MS = 300;
+
+/** この処理が使ったCPU時間（ミリ秒）。実時間で測ると、マシンが混んでいるだけで落ちる */
+function cpuMs(run) {
+  const started = process.cpuUsage();
+  run();
+  const { user, system } = process.cpuUsage(started);
+  return (user + system) / 1000;
+}
 
 const emptyHand = () => ({ HI: 0, KA: 0, KI: 0, GI: 0, KE: 0, KY: 0, FU: 0 });
 
@@ -53,9 +60,8 @@ test("サーバーの判定: 頭金の王手が一瞬で「詰み」と判定さ
     turnHistory: [SENTE],
     usiMoveHistory: [],
   };
-  const started = performance.now();
-  const result = applyMove(state, { type: "drop", pieceType: "KI", toX: 0, toY: 1 });
-  const elapsed = performance.now() - started;
+  let result;
+  const elapsed = cpuMs(() => { result = applyMove(state, { type: "drop", pieceType: "KI", toX: 0, toY: 1 }); });
 
   assert.equal(result.gameOver, true);
   assert.equal(result.winner, SENTE);
@@ -83,10 +89,11 @@ test("AIの計算役: 同じ局面の詰み判定と合法手の生成が一瞬�
   api.capturedPieces = hands;
   api.recomputeKingPosCache();
 
-  const started = performance.now();
-  const mated = api.isCheckmate(GOTE);
-  const replies = api.getAllLegalMovesFast(GOTE);
-  const elapsed = performance.now() - started;
+  let mated, replies;
+  const elapsed = cpuMs(() => {
+    mated = api.isCheckmate(GOTE);
+    replies = api.getAllLegalMovesFast(GOTE);
+  });
 
   assert.equal(mated, true);
   assert.equal(replies.length, 0);
