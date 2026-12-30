@@ -86,7 +86,52 @@ jobs:
     timeout-minutes: 300
 
     steps:
+      # main には、テストに通らず公開されていないコードが入っていることがある
+      - name: Find the last deployed commit
+        id: deployed
+        uses: actions/github-script@v9
+        with:
+          retries: 3
+          result-encoding: string
+          script: |
+            const { data } = await github.rest.actions.listWorkflowRuns({
+              ...context.repo,
+              workflow_id: "deploy-cloudflare.yml",
+              per_page: 100,
+            });
+            const attempts = [...data.workflow_runs];
+            for (const run of data.workflow_runs) {
+              for (let n = 1; n < run.run_attempt; n++) {
+                const past = await github.rest.actions.getWorkflowRunAttempt({
+                  ...context.repo,
+                  run_id: run.id,
+                  attempt_number: n,
+                });
+                attempts.push(past.data);
+              }
+            }
+            // 実行の記録は90日で消える。1件も無ければ、main のコードは90日変わっていない
+            if (attempts.length === 0) return "main";
+            const [last] = attempts
+              .filter((attempt) => attempt.conclusion === "success")
+              .sort((a, b) => b.run_started_at.localeCompare(a.run_started_at));
+            if (!last) throw new Error("公開に成功した実行の記録がありません。Deploy to Cloudflare Workers を成功させてください");
+            core.info(`${last.head_sha} ${last.html_url}`);
+            return last.head_sha;
+
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.deployed.outputs.result }}
+
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
+
+      - name: Use the problem data on main
+        run: |
+          rm -rf tsume_data
+          ln -s main/tsume_data tsume_data
 
       - uses: actions/setup-node@v4
         with:
@@ -107,6 +152,7 @@ jobs:
         run: bash scripts/tsume/engine_setup.sh
 
       - name: Configure git
+        working-directory: main
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -135,6 +181,7 @@ jobs:
       # 在庫が苦しいときほど後段で異常が出るので、順番が逆だと自力で回復できなくなる。
       - name: Commit new problems
         if: ${{ !cancelled() }}
+        working-directory: main
         run: |
           if git diff --quiet -- tsume_data/pool; then
             echo "在庫に変更はありません"
@@ -169,6 +216,7 @@ jobs:
       # （エンジンの所要時間は同じ問題・同じマシンでも4倍ぶれる）。
       # 判定ルールを変えたときは selfcheck.ts で在庫全部を手で点検すること。
       - name: Commit the schedule
+        working-directory: main
         run: |
           if git diff --quiet -- tsume_data/daily tsume_data/registry.json; then
             echo "出題予定に変更はありません"
