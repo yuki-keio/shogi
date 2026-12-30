@@ -6,7 +6,8 @@
 --   wk_rating   その週の最初の対局の前の内部レート
 --   wk_games    その週の局数。実力値が動かないCOM戦は数えない（wins + losses + draws と同じ）
 --   wk_prev_at  その週より前の、最後の対局時刻
---   wk_beaten   その週にだれかと対戦で勝った相手の、対局前の実力値の合計。100で割って四捨五入した値が週間のポイント
+--   wk_beaten   その週にだれかと対戦で勝った相手の、対局前の実力値の合計。同じ相手とその日の3局目は2分の1、4局目は4分の1、
+--               5局目からは0にして足す。100で割って四捨五入した値が週間のポイント
 --   pw_beaten   1つ前の週の wk_beaten
 --   strat       使った戦法。1局1文字、新しい順（strategies.ts）
 ALTER TABLE player_rating ADD COLUMN name TEXT;

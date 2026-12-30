@@ -132,7 +132,7 @@ function upsert(
   outcome: RatingOutcome,
   score: Score,
   nowMs: number,
-  /** 勝った相手の実力値。勝っていない対局とCOM戦は 0 */
+  /** 勝った相手の実力値に連戦の倍率を掛けた値。勝っていない対局とCOM戦は 0 */
   beaten: number,
 ) {
   // 戦績は加算、実力値と到達最高段級位は算出済みの絶対値で置く。
@@ -253,6 +253,9 @@ export async function applyMatchRating(
   const scale = streakScale(priorGames + 1);
   const loserScales = resignKey ? [scale, quickResignScale(priorResigns + 1)] : [scale];
   const goteScore = (1 - senteScore) as Score;
+  // 週間のポイントは減ることがないので、連戦で最小値（±1）になる5局目からは足さない。足すと、負けてもらい続けるだけで増える
+  const beaten = (score: Score, opponent: PlayerRating) =>
+    score === 1 && scale !== "min" ? Math.round(displayRating(opponent.rating) * scale) : 0;
 
   const senteOut = applyGame({
     rating: sente.rating,
@@ -276,9 +279,8 @@ export async function applyMatchRating(
         insertGame(db, roomCode, key, day, nowMs),
         // すぐ投了は、対局の行とは別に投了した人の行も足して数える
         ...(resignKey ? [insertGame(db, `${roomCode}|RESIGN`, resignKey, day, nowMs)] : []),
-        // 画面の説明（勝つと「相手の実力値÷100」）と合わなくなるので、連戦の倍率は掛けない
-        upsert(db, sente, senteOut, senteScore, nowMs, senteScore === 1 ? displayRating(gote.rating) : 0),
-        upsert(db, gote, goteOut, goteScore, nowMs, goteScore === 1 ? displayRating(sente.rating) : 0),
+        upsert(db, sente, senteOut, senteScore, nowMs, beaten(senteScore, gote)),
+        upsert(db, gote, goteOut, goteScore, nowMs, beaten(goteScore, sente)),
       ],
       nowMs,
     ),

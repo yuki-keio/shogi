@@ -126,13 +126,23 @@ describe("週間のポイント", () => {
     expect([await beaten(A), await beaten(B)]).toEqual([[displayRating(1300), 0], [winner, 0]]);
   });
 
-  it("同じ相手との連戦でも減らさない", async () => {
+  it("同じ相手との連戦では、その日の3局目が半分、4局目が4分の1になり、5局目からは増えない", async () => {
     let total = 0;
-    for (let i = 0; i < 5; i++) {
-      total += displayRating((await stored(B))?.rating ?? INTERNAL_START);
+    for (const [i, scale] of [1, 1, 0.5, 0.25, 0, 0].entries()) {
+      total += Math.round(displayRating((await stored(B))?.rating ?? INTERNAL_START) * scale);
       await play(MONDAY + i * HOUR);
+      expect(await beaten()).toEqual([total, 0]);
     }
-    expect(await beaten()).toEqual([total, 0]);
+    await play(MONDAY + DAY);
+    expect((await beaten())[0]).toBeGreaterThanOrEqual(total + 1400);
+  });
+
+  it("連戦の数には、負けと引き分けも入る", async () => {
+    await play(MONDAY, 0);
+    await play(MONDAY + HOUR, 0.5);
+    const opponent = displayRating((await stored(B))!.rating);
+    await play(MONDAY + 2 * HOUR);
+    expect((await beaten())[0]).toBe(Math.round(opponent / 2));
   });
 
   it("COM戦では、実力値が動いても動かなくても増えない", async () => {
