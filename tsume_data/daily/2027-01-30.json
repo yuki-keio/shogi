@@ -1,0 +1,1098 @@
+{
+ "date": "2027-01-30",
+ "problems": [
+  {
+   "id": "t1-0770",
+   "level": "beginner",
+   "levelLabel": "初級",
+   "moves": 1,
+   "sfen": "5pkp1/9/5GnP1/9/9/9/9/9/9 b L2r2b3g4s3n3l15p 1",
+   "line": [
+    {
+     "accept": [
+      "L*3b"
+     ],
+     "attack": "L*3b",
+     "defend": null
+    }
+   ],
+   "solution": [
+    "▲３二香打"
+   ],
+   "render": {
+    "cells": [
+     {
+      "x": 5,
+      "y": 0,
+      "label": "歩",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 6,
+      "y": 0,
+      "label": "王",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 7,
+      "y": 0,
+      "label": "歩",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 5,
+      "y": 2,
+      "label": "金",
+      "owner": "s",
+      "promoted": false,
+      "movable": true
+     },
+     {
+      "x": 6,
+      "y": 2,
+      "label": "桂",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 7,
+      "y": 2,
+      "label": "歩",
+      "owner": "s",
+      "promoted": false,
+      "movable": true
+     }
+    ],
+    "hands": {
+     "attacker": [
+      {
+       "type": "KY",
+       "label": "香",
+       "count": 1
+      }
+     ],
+     "defender": [
+      {
+       "type": "HI",
+       "label": "飛",
+       "count": 2
+      },
+      {
+       "type": "KA",
+       "label": "角",
+       "count": 2
+      },
+      {
+       "type": "KI",
+       "label": "金",
+       "count": 3
+      },
+      {
+       "type": "GI",
+       "label": "銀",
+       "count": 4
+      },
+      {
+       "type": "KE",
+       "label": "桂",
+       "count": 3
+      },
+      {
+       "type": "KY",
+       "label": "香",
+       "count": 3
+      },
+      {
+       "type": "FU",
+       "label": "歩",
+       "count": 15
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "t3-0414",
+   "level": "intermediate",
+   "levelLabel": "中級",
+   "moves": 3,
+   "sfen": "6+B2/8k/7p1/9/9/9/9/9/9 b S2rb4g3s4n4l17p 1",
+   "line": [
+    {
+     "accept": [
+      "S*1c"
+     ],
+     "attack": "S*1c",
+     "defend": "1b1a"
+    },
+    {
+     "accept": [
+      "1c2b+",
+      "3a2b"
+     ],
+     "attack": "1c2b+",
+     "defend": null
+    }
+   ],
+   "solution": [
+    "▲１三銀打",
+    "△１一玉(１二)",
+    "▲２二銀成(１三)"
+   ],
+   "render": {
+    "cells": [
+     {
+      "x": 6,
+      "y": 0,
+      "label": "馬",
+      "owner": "s",
+      "promoted": true,
+      "movable": true
+     },
+     {
+      "x": 8,
+      "y": 1,
+      "label": "王",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 7,
+      "y": 2,
+      "label": "歩",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     }
+    ],
+    "hands": {
+     "attacker": [
+      {
+       "type": "GI",
+       "label": "銀",
+       "count": 1
+      }
+     ],
+     "defender": [
+      {
+       "type": "HI",
+       "label": "飛",
+       "count": 2
+      },
+      {
+       "type": "KA",
+       "label": "角",
+       "count": 1
+      },
+      {
+       "type": "KI",
+       "label": "金",
+       "count": 4
+      },
+      {
+       "type": "GI",
+       "label": "銀",
+       "count": 3
+      },
+      {
+       "type": "KE",
+       "label": "桂",
+       "count": 4
+      },
+      {
+       "type": "KY",
+       "label": "香",
+       "count": 4
+      },
+      {
+       "type": "FU",
+       "label": "歩",
+       "count": 17
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "t5-0324",
+   "level": "advanced",
+   "levelLabel": "上級",
+   "moves": 5,
+   "sfen": "2+R6/1+SsB+P4/2gk5/1p1p5/9/2G6/9/9/9 b rb2g2s4n4l15p 1",
+   "line": [
+    {
+     "accept": [
+      "5b5c"
+     ],
+     "attack": "5b5c",
+     "defend": "6c7d"
+    },
+    {
+     "accept": [
+      "6b7c+"
+     ],
+     "attack": "6b7c+",
+     "defend": "7b7c"
+    },
+    {
+     "accept": [
+      "G*7e"
+     ],
+     "attack": "G*7e",
+     "defend": null
+    }
+   ],
+   "solution": [
+    "▲５三と(５二)",
+    "△７四玉(６三)",
+    "▲７三角成(６二)",
+    "△同銀(７二)",
+    "▲７五金打"
+   ],
+   "render": {
+    "cells": [
+     {
+      "x": 2,
+      "y": 0,
+      "label": "竜",
+      "owner": "s",
+      "promoted": true,
+      "movable": true
+     },
+     {
+      "x": 1,
+      "y": 1,
+      "label": "成銀",
+      "owner": "s",
+      "promoted": true,
+      "movable": true
+     },
+     {
+      "x": 2,
+      "y": 1,
+      "label": "銀",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 3,
+      "y": 1,
+      "label": "角",
+      "owner": "s",
+      "promoted": false,
+      "movable": true
+     },
+     {
+      "x": 4,
+      "y": 1,
+      "label": "と",
+      "owner": "s",
+      "promoted": true,
+      "movable": true
+     },
+     {
+      "x": 2,
+      "y": 2,
+      "label": "金",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 3,
+      "y": 2,
+      "label": "王",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 1,
+      "y": 3,
+      "label": "歩",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 3,
+      "y": 3,
+      "label": "歩",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 2,
+      "y": 5,
+      "label": "金",
+      "owner": "s",
+      "promoted": false,
+      "movable": true
+     }
+    ],
+    "hands": {
+     "attacker": [],
+     "defender": [
+      {
+       "type": "HI",
+       "label": "飛",
+       "count": 1
+      },
+      {
+       "type": "KA",
+       "label": "角",
+       "count": 1
+      },
+      {
+       "type": "KI",
+       "label": "金",
+       "count": 2
+      },
+      {
+       "type": "GI",
+       "label": "銀",
+       "count": 2
+      },
+      {
+       "type": "KE",
+       "label": "桂",
+       "count": 4
+      },
+      {
+       "type": "KY",
+       "label": "香",
+       "count": 4
+      },
+      {
+       "type": "FU",
+       "label": "歩",
+       "count": 15
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "t7-0291",
+   "level": "expert",
+   "levelLabel": "超級",
+   "moves": 7,
+   "sfen": "9/7k1/7g1/6+B2/7S1/9/9/9/9 b GS2rb2g2s4n4l18p 1",
+   "line": [
+    {
+     "accept": [
+      "3d2c"
+     ],
+     "attack": "3d2c",
+     "defend": "2b2c"
+    },
+    {
+     "accept": [
+      "G*3d",
+      "S*2d",
+      "S*3d"
+     ],
+     "attack": "G*3d",
+     "defend": "2c1b"
+    },
+    {
+     "accept": [
+      "G*2c",
+      "S*1c",
+      "S*2c"
+     ],
+     "attack": "G*2c",
+     "defend": "1b1a"
+    },
+    {
+     "accept": [
+      "S*1b",
+      "S*2b"
+     ],
+     "attack": "S*1b",
+     "defend": null
+    }
+   ],
+   "solution": [
+    "▲２三馬(３四)",
+    "△同玉(２二)",
+    "▲３四金打",
+    "△１二玉(２三)",
+    "▲２三金打",
+    "△１一玉(１二)",
+    "▲１二銀打"
+   ],
+   "render": {
+    "cells": [
+     {
+      "x": 7,
+      "y": 1,
+      "label": "王",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 7,
+      "y": 2,
+      "label": "金",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 6,
+      "y": 3,
+      "label": "馬",
+      "owner": "s",
+      "promoted": true,
+      "movable": true
+     },
+     {
+      "x": 7,
+      "y": 4,
+      "label": "銀",
+      "owner": "s",
+      "promoted": false,
+      "movable": true
+     }
+    ],
+    "hands": {
+     "attacker": [
+      {
+       "type": "KI",
+       "label": "金",
+       "count": 1
+      },
+      {
+       "type": "GI",
+       "label": "銀",
+       "count": 1
+      }
+     ],
+     "defender": [
+      {
+       "type": "HI",
+       "label": "飛",
+       "count": 2
+      },
+      {
+       "type": "KA",
+       "label": "角",
+       "count": 1
+      },
+      {
+       "type": "KI",
+       "label": "金",
+       "count": 2
+      },
+      {
+       "type": "GI",
+       "label": "銀",
+       "count": 2
+      },
+      {
+       "type": "KE",
+       "label": "桂",
+       "count": 4
+      },
+      {
+       "type": "KY",
+       "label": "香",
+       "count": 4
+      },
+      {
+       "type": "FU",
+       "label": "歩",
+       "count": 18
+      }
+     ]
+    }
+   },
+   "wait": false
+  },
+  {
+   "id": "t9-0520",
+   "level": "master",
+   "levelLabel": "達人",
+   "moves": 9,
+   "sfen": "3+B5/7k1/5B2r/8R/9/9/9/9/9 b S4g3s4n4l18p 1",
+   "line": [
+    {
+     "accept": [
+      "1d1c+"
+     ],
+     "attack": "1d1c+",
+     "defend": "2b1c"
+    },
+    {
+     "accept": [
+      "S*1d",
+      "S*2d"
+     ],
+     "attack": "S*1d",
+     "defend": "1c1b"
+    },
+    {
+     "accept": [
+      "R*1c"
+     ],
+     "attack": "R*1c",
+     "defend": "1b2b"
+    },
+    {
+     "accept": [
+      "1c2c+",
+      "1d2c+"
+     ],
+     "attack": "1c2c+",
+     "defend": "2b1a"
+    },
+    {
+     "accept": [
+      "2c2a",
+      "4c2a+"
+     ],
+     "attack": "2c2a",
+     "defend": null
+    }
+   ],
+   "solution": [
+    "▲１三飛成(１四)",
+    "△同玉(２二)",
+    "▲１四銀打",
+    "△１二玉(１三)",
+    "▲１三飛打",
+    "△２二玉(１二)",
+    "▲２三飛成(１三)",
+    "△１一玉(２二)",
+    "▲２一竜(２三)"
+   ],
+   "render": {
+    "cells": [
+     {
+      "x": 3,
+      "y": 0,
+      "label": "馬",
+      "owner": "s",
+      "promoted": true,
+      "movable": true
+     },
+     {
+      "x": 7,
+      "y": 1,
+      "label": "王",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 5,
+      "y": 2,
+      "label": "角",
+      "owner": "s",
+      "promoted": false,
+      "movable": true
+     },
+     {
+      "x": 8,
+      "y": 2,
+      "label": "飛",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 8,
+      "y": 3,
+      "label": "飛",
+      "owner": "s",
+      "promoted": false,
+      "movable": true
+     }
+    ],
+    "hands": {
+     "attacker": [
+      {
+       "type": "GI",
+       "label": "銀",
+       "count": 1
+      }
+     ],
+     "defender": [
+      {
+       "type": "KI",
+       "label": "金",
+       "count": 4
+      },
+      {
+       "type": "GI",
+       "label": "銀",
+       "count": 3
+      },
+      {
+       "type": "KE",
+       "label": "桂",
+       "count": 4
+      },
+      {
+       "type": "KY",
+       "label": "香",
+       "count": 4
+      },
+      {
+       "type": "FU",
+       "label": "歩",
+       "count": 18
+      }
+     ]
+    }
+   },
+   "wait": false
+  },
+  {
+   "id": "t11-0317",
+   "level": "great",
+   "levelLabel": "偉人",
+   "moves": 11,
+   "sfen": "2s6/R1g6/+P1kp5/1p1s1+B3/1np1l4/4p4/9/2G6/9 b GNrbg2s2n3l13p 1",
+   "line": [
+    {
+     "accept": [
+      "G*7d"
+     ],
+     "attack": "G*7d",
+     "defend": "7c7d"
+    },
+    {
+     "accept": [
+      "9b7b+",
+      "9b7b"
+     ],
+     "attack": "9b7b+",
+     "defend": "7d6e"
+    },
+    {
+     "accept": [
+      "7b7d"
+     ],
+     "attack": "7b7d",
+     "defend": "6e7d"
+    },
+    {
+     "accept": [
+      "N*6f"
+     ],
+     "attack": "N*6f",
+     "defend": "7d6e"
+    },
+    {
+     "accept": [
+      "4d5d"
+     ],
+     "attack": "4d5d",
+     "defend": "6e6f"
+    },
+    {
+     "accept": [
+      "G*6g"
+     ],
+     "attack": "G*6g",
+     "defend": null
+    }
+   ],
+   "solution": [
+    "▲７四金打",
+    "△同玉(７三)",
+    "▲７二飛成(９二)",
+    "△６五玉(７四)",
+    "▲７四竜(７二)",
+    "△同玉(６五)",
+    "▲６六桂打",
+    "△６五玉(７四)",
+    "▲５四馬(４四)",
+    "△６六玉(６五)",
+    "▲６七金打"
+   ],
+   "render": {
+    "cells": [
+     {
+      "x": 2,
+      "y": 0,
+      "label": "銀",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 0,
+      "y": 1,
+      "label": "飛",
+      "owner": "s",
+      "promoted": false,
+      "movable": true
+     },
+     {
+      "x": 2,
+      "y": 1,
+      "label": "金",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 0,
+      "y": 2,
+      "label": "と",
+      "owner": "s",
+      "promoted": true,
+      "movable": true
+     },
+     {
+      "x": 2,
+      "y": 2,
+      "label": "王",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 3,
+      "y": 2,
+      "label": "歩",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 1,
+      "y": 3,
+      "label": "歩",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 3,
+      "y": 3,
+      "label": "銀",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 5,
+      "y": 3,
+      "label": "馬",
+      "owner": "s",
+      "promoted": true,
+      "movable": true
+     },
+     {
+      "x": 1,
+      "y": 4,
+      "label": "桂",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 2,
+      "y": 4,
+      "label": "歩",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 4,
+      "y": 4,
+      "label": "香",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 4,
+      "y": 5,
+      "label": "歩",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 2,
+      "y": 7,
+      "label": "金",
+      "owner": "s",
+      "promoted": false,
+      "movable": true
+     }
+    ],
+    "hands": {
+     "attacker": [
+      {
+       "type": "KI",
+       "label": "金",
+       "count": 1
+      },
+      {
+       "type": "KE",
+       "label": "桂",
+       "count": 1
+      }
+     ],
+     "defender": [
+      {
+       "type": "HI",
+       "label": "飛",
+       "count": 1
+      },
+      {
+       "type": "KA",
+       "label": "角",
+       "count": 1
+      },
+      {
+       "type": "KI",
+       "label": "金",
+       "count": 1
+      },
+      {
+       "type": "GI",
+       "label": "銀",
+       "count": 2
+      },
+      {
+       "type": "KE",
+       "label": "桂",
+       "count": 2
+      },
+      {
+       "type": "KY",
+       "label": "香",
+       "count": 3
+      },
+      {
+       "type": "FU",
+       "label": "歩",
+       "count": 13
+      }
+     ]
+    }
+   },
+   "wait": false
+  },
+  {
+   "id": "t13-0193",
+   "level": "transcendent",
+   "levelLabel": "超越",
+   "moves": 13,
+   "sfen": "9/1Gs2+R3/ks+P6/pp1G5/9/9/5b3/9/9 b rb2g2s4n4l15p 1",
+   "line": [
+    {
+     "accept": [
+      "7c8c",
+      "8b8c"
+     ],
+     "attack": "7c8c",
+     "defend": "4g8c"
+    },
+    {
+     "accept": [
+      "8b8c"
+     ],
+     "attack": "8b8c",
+     "defend": "9c8c"
+    },
+    {
+     "accept": [
+      "B*7d"
+     ],
+     "attack": "B*7d",
+     "defend": "8c9c"
+    },
+    {
+     "accept": [
+      "7d9b+"
+     ],
+     "attack": "7d9b+",
+     "defend": "9c9b"
+    },
+    {
+     "accept": [
+      "4b7b"
+     ],
+     "attack": "4b7b",
+     "defend": "9b9c"
+    },
+    {
+     "accept": [
+      "S*8b"
+     ],
+     "attack": "S*8b",
+     "defend": "9c9b"
+    },
+    {
+     "accept": [
+      "S*8a",
+      "S*8c",
+      "S*9c"
+     ],
+     "attack": "S*8a",
+     "defend": null
+    }
+   ],
+   "solution": [
+    "▲８三と(７三)",
+    "△同角不成(４七)",
+    "▲同金(８二)",
+    "△同玉(９三)",
+    "▲７四角打",
+    "△９三玉(８三)",
+    "▲９二角成(７四)",
+    "△同玉(９三)",
+    "▲７二竜(４二)",
+    "△９三玉(９二)",
+    "▲８二銀打",
+    "△９二玉(９三)",
+    "▲８一銀打"
+   ],
+   "render": {
+    "cells": [
+     {
+      "x": 1,
+      "y": 1,
+      "label": "金",
+      "owner": "s",
+      "promoted": false,
+      "movable": true
+     },
+     {
+      "x": 2,
+      "y": 1,
+      "label": "銀",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 5,
+      "y": 1,
+      "label": "竜",
+      "owner": "s",
+      "promoted": true,
+      "movable": true
+     },
+     {
+      "x": 0,
+      "y": 2,
+      "label": "王",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 1,
+      "y": 2,
+      "label": "銀",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 2,
+      "y": 2,
+      "label": "と",
+      "owner": "s",
+      "promoted": true,
+      "movable": true
+     },
+     {
+      "x": 0,
+      "y": 3,
+      "label": "歩",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 1,
+      "y": 3,
+      "label": "歩",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     },
+     {
+      "x": 3,
+      "y": 3,
+      "label": "金",
+      "owner": "s",
+      "promoted": false,
+      "movable": true
+     },
+     {
+      "x": 5,
+      "y": 6,
+      "label": "角",
+      "owner": "g",
+      "promoted": false,
+      "movable": false
+     }
+    ],
+    "hands": {
+     "attacker": [],
+     "defender": [
+      {
+       "type": "HI",
+       "label": "飛",
+       "count": 1
+      },
+      {
+       "type": "KA",
+       "label": "角",
+       "count": 1
+      },
+      {
+       "type": "KI",
+       "label": "金",
+       "count": 2
+      },
+      {
+       "type": "GI",
+       "label": "銀",
+       "count": 2
+      },
+      {
+       "type": "KE",
+       "label": "桂",
+       "count": 4
+      },
+      {
+       "type": "KY",
+       "label": "香",
+       "count": 4
+      },
+      {
+       "type": "FU",
+       "label": "歩",
+       "count": 15
+      }
+     ]
+    }
+   },
+   "wait": false
+  }
+ ]
+}
