@@ -225,6 +225,7 @@ function deps(loss: number | ((call: number) => number), overrides: Partial<Scor
     db: env.DB,
     records: env.RECORDS,
     config: CONFIG,
+    report: null,
     now: Date.now(),
     score: async (moves, side) => {
       calls.push({ moves: moves.length, side });

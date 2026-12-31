@@ -37,6 +37,8 @@ export type PlayerRating = {
   /** ソフト指しの自動制限の状態（fairplay.ts の FP_*）と判定した時刻 */
   fpState: number;
   fpJudgedAt: number | null;
+  /** 通報を受けた再審査の途中か（report.ts） */
+  reviewing: boolean;
 };
 
 type Row = {
@@ -46,11 +48,12 @@ type Row = {
   games: number;
   fp_state: number;
   fp_judged_at: number | null;
+  rp_at: number | null;
 };
 
 /** まだ1局も指していない人の初期値。行は作らない（読むだけで書き込まない） */
 function freshPlayer(uid: string): PlayerRating {
-  return { uid, rating: INTERNAL_START, bestRank: START_RANK, games: 0, fpState: 0, fpJudgedAt: null };
+  return { uid, rating: INTERNAL_START, bestRank: START_RANK, games: 0, fpState: 0, fpJudgedAt: null, reviewing: false };
 }
 
 export async function loadPlayers(
@@ -63,7 +66,7 @@ export async function loadPlayers(
   const placeholders = wanted.map((_, i) => `?${i + 1}`).join(", ");
   const { results } = await db
     .prepare(
-      `SELECT uid, rating, best_rank, wins + losses + draws AS games, fp_state, fp_judged_at
+      `SELECT uid, rating, best_rank, wins + losses + draws AS games, fp_state, fp_judged_at, rp_at
          FROM player_rating WHERE uid IN (${placeholders})`,
     )
     .bind(...wanted)
@@ -76,6 +79,7 @@ export async function loadPlayers(
       games: row.games,
       fpState: row.fp_state,
       fpJudgedAt: row.fp_judged_at,
+      reviewing: row.rp_at !== null,
     });
   }
   return found;
@@ -212,7 +216,7 @@ function withPrune(db: D1Database, statements: D1PreparedStatement[], nowMs: num
 }
 
 /** 対局の前の値のうち、対局記録（ソフト指しの自動制限）が使うもの */
-export type PlayerBefore = { games: number; fpState: number };
+export type PlayerBefore = { games: number; fpState: number; reviewing?: boolean };
 
 export type MatchRatingResult = {
   sente: RatingOutcome;
@@ -289,8 +293,8 @@ export async function applyMatchRating(
     sente: senteOut,
     gote: goteOut,
     before: {
-      sente: { games: sente.games, fpState: sente.fpState },
-      gote: { games: gote.games, fpState: gote.fpState },
+      sente: { games: sente.games, fpState: sente.fpState, reviewing: sente.reviewing },
+      gote: { games: gote.games, fpState: gote.fpState, reviewing: gote.reviewing },
     },
   };
 }

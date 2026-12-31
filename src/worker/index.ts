@@ -27,6 +27,7 @@ import type { HandicapBy, SidePref, TimeControlType } from "./protocol";
 import type { Move, Player } from "./shogi_engine";
 import { HANDICAPS } from "../shared/initial_position";
 import type { Handicap } from "../shared/initial_position";
+import { pruneReports } from "./report";
 import { dispatchTsumeDaily } from "./tsume_dispatch";
 
 export { MatchRoom } from "./match_room";
@@ -63,6 +64,7 @@ const ERROR_STATUS: Record<string, number> = {
   revision_conflict: 409,
   join_conflict: 409,
   match_started: 409,
+  not_reportable: 409,
   bad_time_control: 400,
   bad_handicap: 400,
   bad_ticket: 403,
@@ -72,6 +74,7 @@ const ERROR_STATUS: Record<string, number> = {
   backup_busy: 503,
   ticket_used: 409,
   rate_limited: 429,
+  report_limited: 429,
   bad_state: 500,
   room_exists: 500,
   room_code_exhausted: 500,
@@ -497,6 +500,21 @@ async function handleApi(
     return resultResponse(result);
   }
 
+  // POST /api/rooms/{code}/report — ソフト指しの通報。相手はトークンの席から部屋が決める
+  if (action === "report") {
+    if (request.method !== "POST") {
+      return errorResponse(405, "method_not_allowed", "Use POST");
+    }
+    const payload = await requireToken(request, env, roomCode);
+    if (!payload) {
+      return errorResponse(401, "unauthorized", "Missing or invalid token");
+    }
+    const result = await callRoom(env.MATCH_ROOM, roomCode, "report", (room) =>
+      room.report({ side: payload.side, uid: payload.uid }),
+    );
+    return resultResponse(result);
+  }
+
   return errorResponse(404, "not_found", "Unknown API endpoint");
 }
 
@@ -911,6 +929,7 @@ export default {
   // 定期実行は1日1回だけ（wrangler.jsonc の triggers）。予定を足すときは controller.cron で振り分ける
   async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
     await pruneNameReview(env.DB, Date.now()).catch((e) => console.error("name review prune failed:", String(e)));
+    await pruneReports(env.RECORDS, Date.now()).catch((e) => console.error("report prune failed:", String(e)));
     if (!env.GITHUB_DISPATCH_TOKEN) {
       console.log("tsume dispatch skipped: GITHUB_DISPATCH_TOKEN is not set");
       return;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // ソフト指しの採点の Worker（web-shogi-fairplay。設定は wrangler.fairplay.jsonc）。
-// Durable Object FairplayScorer（"global" の1つだけ）が、将棋Webの MatchRoom から候補の人の終局を
+// Durable Object FairplayScorer（"global" の1つだけ）が、将棋Webの MatchRoom から候補の人・通報された人の終局を
 // wake(uid) で受け取り、アラームで1回に1局ずつ採点して判定する（scorer.ts）。
 // 将棋Webと別の Worker にしてあるのは、エンジンが約86MBを使い、同じ実行環境（isolate）に対局部屋や
 // Matchmaker がいるとメモリの上限（128MB）を巻き込んで超えうるため。
@@ -9,6 +9,7 @@
 // （秘密の設定値は将棋Webの Worker の1か所だけに置く）。読めなければ何もしない。
 
 import { DurableObject } from "cloudflare:workers";
+import { parseReportRule } from "../worker/fairplay";
 import { parseJudgeConfig } from "../worker/fairplay_judge";
 import { jstDateKey } from "../worker/rating";
 import { createEngine } from "./engine";
@@ -21,13 +22,13 @@ export interface FairplayEnv {
 }
 
 /** 1日に採点する局の上限（不具合で候補が増えたときの歯止め。超えたら翌日に回す） */
-const DAILY_GAMES = 300;
+const DAILY_GAMES = 1_000;
 /** 1局採点したら、次の1局までの間 */
 const NEXT_STEP_MS = 1_000;
 /** D1 やエンジンの失敗のあと、やり直すまでの間 */
 const RETRY_MS = 60_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** 採点の試みの記録（鍵に uid を含む）を残す期間。途中で候補でなくなった人の分が残り続けないように消す */
+/** 採点の試みの記録（鍵に uid を含む）を残す期間。途中で候補でも調査中でもなくなった人の分が残り続けないように消す */
 const ATTEMPT_KEEP_MS = 7 * DAY_MS;
 /** 受け取る設定の長さの上限（JSON は1KB足らず） */
 const MAX_CONFIG_LENGTH = 16_384;
@@ -38,7 +39,7 @@ export class FairplayScorer extends DurableObject<FairplayEnv> {
 
   constructor(ctx: DurableObjectState, env: FairplayEnv) {
     super(ctx, env);
-    // queue = 終局を知らされた候補の人（古い順に見る）/ attempt = 局ごとの採点の試み / daily = 日ごとに採点した局数 /
+    // queue = 終局を知らされた候補の人・調査中の人（古い順に見る）/ attempt = 局ごとの採点の試み / daily = 日ごとに採点した局数 /
     // setting = 最後に受け取った設定（key = 'config'）
     ctx.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS queue (uid TEXT PRIMARY KEY, at INTEGER NOT NULL);
@@ -48,7 +49,7 @@ export class FairplayScorer extends DurableObject<FairplayEnv> {
     `);
   }
 
-  /** 候補の人が対局を終えた（または候補になった）。将棋Webの MatchRoom が、その時点の設定と一緒に呼ぶ */
+  /** 候補の人・調査中の人が対局を終えた（または候補・調査中になった）。将棋Webの MatchRoom が、その時点の設定と一緒に呼ぶ */
   async wake(uid: string, config: string): Promise<void> {
     if (typeof uid !== "string" || uid.length === 0 || uid.length > 64) return;
     if (typeof config === "string" && config.length <= MAX_CONFIG_LENGTH) {
@@ -84,6 +85,7 @@ export class FairplayScorer extends DurableObject<FairplayEnv> {
             db: this.env.DB,
             records: this.env.RECORDS,
             config,
+            report: parseReportRule(stored),
             now,
             score: (moves, side) => this.score(moves, side),
             attempts: {
@@ -117,6 +119,10 @@ export class FairplayScorer extends DurableObject<FairplayEnv> {
           "INSERT INTO daily (day, n) VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET n = n + 1",
           day,
         );
+        await this.ctx.storage.setAlarm(Date.now() + NEXT_STEP_MS);
+        return;
+      }
+      if (result === "changed") {
         await this.ctx.storage.setAlarm(Date.now() + NEXT_STEP_MS);
         return;
       }

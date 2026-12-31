@@ -11,7 +11,8 @@
     "noaway": { "moves": 30, "avg": 10 },
     "top": { "rating": 2500, "moves": 40, "avg": 8 },
     "near": { "loss": 20, "share": 0.9 },
-    "partial": { "awayMoves": 10, "awayAvg": 20, "otherMoves": 5, "gap": 50, "boot": 0.9, "maxGames": 3 }
+    "partial": { "awayMoves": 10, "awayAvg": 20, "otherMoves": 5, "gap": 50, "boot": 0.9, "maxGames": 3 },
+    "report": { "moves": 24, "avg": 12, "gap": 5 }
   },
   "releaseBefore": 0
 }

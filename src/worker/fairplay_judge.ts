@@ -4,7 +4,7 @@
 // 採点そのもの（やねうら王）は src/fairplay/、局を選んで渡すのも src/fairplay/scorer.ts。ここは判定の計算だけ。
 // 基準の数値は秘密の設定値 FAIRPLAY_CONFIG の judge に置く（fairplay.ts と同じ JSON）。
 
-import { configNumber, type FairplayLine } from "./fairplay";
+import { configNumber, type FairplayLine, type ReportRule } from "./fairplay";
 
 export type JudgeConfig = {
   early: { moves: number; avg: number };
@@ -84,7 +84,8 @@ export type JudgeGame = {
 };
 
 export type JudgeDetail = {
-  line: FairplayLine;
+  /** report = 通報された人の再審査 */
+  line: FairplayLine | "report";
   /** avg / near / gap = 制限した基準。clear = 手数に届いて基準に当たらなかった。hopeless = 途中で届かないと決まった */
   rule: "avg" | "near" | "gap" | "clear" | "hopeless";
   rating: number;
@@ -141,19 +142,32 @@ export function judgeLine(
   games: readonly JudgeGame[],
 ): LineDecision {
   const eligible = eligibleGames(config, line, games);
-  if (rating >= config.top.rating) return judgeAverage(config, line, rating, eligible, config.top);
+  if (rating >= config.top.rating) return judgeAverage(config.near, line, rating, eligible, config.top);
   if (line === "partial") return judgePartial(config, rating, eligible);
-  return judgeAverage(config, line, rating, eligible, config[line]);
+  return judgeAverage(config.near, line, rating, eligible, config[line]);
+}
+
+/**
+ * 通報された人の再審査。games は新しい方から並べた全局で、勝ち負けと画面離れでは選ばない。
+ * 平均だけで決める（最善に近い手の割合は値として残すだけで、制限にも打ち切りにも使わない）
+ */
+export function judgeReport(
+  config: JudgeConfig,
+  rule: ReportRule,
+  rating: number,
+  games: readonly JudgeGame[],
+): LineDecision {
+  return judgeAverage({ loss: config.near.loss, share: Infinity }, "report", rating, games, rule);
 }
 
 function judgeAverage(
-  config: JudgeConfig,
-  line: FairplayLine,
+  nearRule: JudgeConfig["near"],
+  line: JudgeDetail["line"],
   rating: number,
   eligible: readonly JudgeGame[],
   rule: { moves: number; avg: number },
 ): LineDecision {
-  const { loss: nearLoss, share } = config.near;
+  const { loss: nearLoss, share } = nearRule;
   let n = 0;
   let sum = 0;
   let near = 0;

@@ -344,8 +344,8 @@ describe("候補への切り替え", () => {
       state.storage.sql.exec<{ fp_meta: string | null }>("SELECT fp_meta FROM match WHERE id = 1").one(),
     );
     expect(JSON.parse(meta.fp_meta!)).toEqual({
-      sente: { games: 0, fpState: FP_NONE },
-      gote: { games: 0, fpState: FP_NONE },
+      sente: { games: 0, fpState: FP_NONE, reviewing: false },
+      gote: { games: 0, fpState: FP_NONE, reviewing: false },
     });
   });
 });

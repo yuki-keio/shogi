@@ -102,6 +102,8 @@ export type MoveResult =
   | { ok: true; match: MatchPayload }
   | { ok: false; error: ApiError; match?: MatchPayload };
 
+export type ReportResult = { ok: true } | { ok: false; error: ApiError };
+
 // Client -> server WebSocket messages.
 export type ClientWsMessage =
   | { type: "move"; reqId: number; expectedRevision: number; move: Move }

@@ -979,7 +979,7 @@
         'AI対戦の設定ではAIの戦法を指定できます',
         '将棋の駒落ちでは、駒を減らす側が上手（うわて）と呼ばれます',
         '待ち時間に解いた問題も詰将棋の記録に残ります',
-        '対局中は相手の名前の横の「︙」からブロックできます',
+        '対局中は相手の名前の横の「︙」からブロックや通報ができます',
     ];
 
     function nextSeekHint() {
@@ -2599,8 +2599,8 @@
         if (message) alert(message); // まれな異常系なので既存の onlineJoinRoom と同じ alert で十分
     }
 
-    // ---- ブロック ------------------------------------------------------------
-    // 相手の名前の横の「︙」→「この相手をブロック」→ 確認。一覧の保存は shogi.js（設定から解除できるように）。
+    // ---- ブロックと通報 ------------------------------------------------------
+    // 相手の名前の横の「︙」→「この相手をブロック」「ソフト指しを通報」→ 確認。一覧の保存は shogi.js（設定から解除できるように）。
     // 相手の符号は組まれた知らせ（matched）でだけ届く。COM戦・チュートリアルも match_type は 'matchmaking' なので、
     // 種類ではなく符号の有無で見分ける。再読み込みなどで入り直したときは、入り直しの控えに残した符号を使う
 
@@ -2610,19 +2610,41 @@
         return isPlayerBlocked(target.key) ? 'blocked' : 'blockable';
     };
 
+    /** いまの相手にまだできる操作。1つも無くなったら「︙」を消す */
+    function opponentActions() {
+        const state = matchmakingBridge.opponentBlockState();
+        if (!state) return [];
+        return [state === 'blockable' && 'block', !mm.opponent.reported && 'report'].filter(Boolean);
+    }
+    matchmakingBridge.hasOpponentMenu = () => opponentActions().length > 0;
+
+    const OPPONENT_MENU_ITEMS = {
+        block: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/></svg>この相手をブロック',
+        report: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4h13l-3 4.5 3 4.5H5"/></svg>ソフト指しを通報',
+    };
+
     let blockMenu = null;    // 開いている間だけ { button, layer, menu }
-    let blockConfirm = null; // 開いている間だけ { target, returnFocus }
+    let blockConfirm = null; // 開いている間だけ { run, target, name, returnFocus }
 
     function openBlockMenu(button) {
-        if (blockMenu || matchmakingBridge.opponentBlockState() !== 'blockable') return;
+        const actions = opponentActions();
+        if (blockMenu || !actions.length) return;
         const layer = document.createElement('div');
         layer.className = 'player-menu-layer';
         const menu = document.createElement('div');
         menu.className = 'player-menu';
         menu.setAttribute('role', 'menu');
-        menu.innerHTML = '<button type="button" role="menuitem">' +
-            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/></svg>' +
-            'この相手をブロック</button>';
+        actions.forEach((kind) => {
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.setAttribute('role', 'menuitem');
+            item.innerHTML = OPPONENT_MENU_ITEMS[kind];
+            item.addEventListener('click', () => {
+                closeBlockMenu(false);
+                openBlockConfirm(button, kind);
+            });
+            menu.appendChild(item);
+        });
         document.body.append(layer, menu);
         // 「︙」の真下に右端をそろえて出す。後手番は盤ごと回しているが、画面上の位置で決めるので向きは変わらない
         const rect = button.getBoundingClientRect();
@@ -2630,16 +2652,11 @@
         menu.style.left = `${Math.max(8, rect.right + window.scrollX - menu.offsetWidth + 2)}px`;
         // 外側のタップはこの層が受けて閉じるだけ。盤まで届くと、駒を選んでいたらそのまま指してしまう
         layer.addEventListener('click', () => closeBlockMenu(true));
-        const item = menu.querySelector('button');
-        item.addEventListener('click', () => {
-            closeBlockMenu(false);
-            openBlockConfirm(button);
-        });
         button.setAttribute('aria-expanded', 'true');
         blockMenu = { button, layer, menu };
         document.addEventListener('keydown', handleBlockMenuKeydown);
         window.addEventListener('resize', closeBlockMenuOnResize);
-        item.focus({ preventScroll: true });
+        menu.firstChild.focus({ preventScroll: true });
     }
 
     function closeBlockMenu(restoreFocus) {
@@ -2663,8 +2680,29 @@
         if (ev.key === 'Escape' || ev.key === 'Tab') {
             if (ev.key === 'Escape') ev.preventDefault();
             closeBlockMenu(ev.key === 'Escape');
+        } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+            ev.preventDefault();
+            const { menu } = blockMenu;
+            (document.activeElement === menu.firstChild ? menu.lastChild : menu.firstChild).focus();
         }
     }
+
+    // 折り返しは言葉の切れ目（<wbr>）だけにする（「対戦相手の探し方」と同じ理由）
+    const OPPONENT_DIALOGS = {
+        block: {
+            title: '相手をブロック',
+            lead: 'とは、<wbr>今後<wbr>「だれかと対戦」で<wbr>組まれなくなります。',
+            note: 'ブロックしたことは<wbr>相手に<wbr>知らされません。<wbr>設定の<wbr>「だれかと対戦」から<wbr>いつでも<wbr>解除できます。',
+            ok: 'ブロックする',
+            run: confirmBlock,
+        },
+        report: {
+            title: 'ソフト指しを通報',
+            lead: '相手には<wbr>知らされません。',
+            ok: '通報する',
+            run: sendReport,
+        },
+    };
 
     function buildBlockConfirm() {
         const modal = document.createElement('div');
@@ -2674,36 +2712,99 @@
             '<div class="settings-modal-backdrop" data-mm-block-close></div>' +
             '<div class="settings-modal-card mm-block-card" role="dialog" aria-modal="true" aria-labelledby="mm-block-title" aria-describedby="mm-block-lead">' +
             '<div class="settings-modal-header">' +
-            '<h3 class="settings-title" id="mm-block-title">相手をブロック</h3>' +
+            '<h3 class="settings-title" id="mm-block-title"></h3>' +
             '<button type="button" class="settings-modal-close-btn" data-mm-block-close aria-label="閉じる">✕</button>' +
             '</div>' +
-            // 折り返しは言葉の切れ目（<wbr>）だけにする（「対戦相手の探し方」と同じ理由）
-            '<p class="mm-block-lead" id="mm-block-lead"><b id="mm-block-name"></b><span id="mm-block-honorific"></span>とは、<wbr>今後<wbr>「だれかと対戦」で<wbr>組まれなくなります。</p>' +
-            '<p class="mm-block-note">ブロックしたことは<wbr>相手に<wbr>知らされません。<wbr>設定の<wbr>「だれかと対戦」から<wbr>いつでも<wbr>解除できます。</p>' +
-            '<button type="button" class="kifu-primary-wide" id="mm-block-ok">ブロックする</button>' +
+            '<p class="mm-block-lead" id="mm-block-lead"></p>' +
+            '<p class="mm-block-note" id="mm-block-note"></p>' +
+            '<label class="settings-item mm-search-option" id="mm-report-block-row"><span class="settings-name">この相手をブロックする</span><input type="checkbox" id="mm-report-block" /></label>' +
+            '<p class="mm-block-error" id="mm-block-error" role="alert" hidden></p>' +
+            '<button type="button" class="kifu-primary-wide" id="mm-block-ok"></button>' +
             '</div>';
         document.body.appendChild(modal);
         modal.addEventListener('click', (ev) => {
             if (ev.target instanceof Element && ev.target.closest('[data-mm-block-close]')) closeBlockConfirm();
         });
-        document.getElementById('mm-block-ok').addEventListener('click', confirmBlock);
+        document.getElementById('mm-block-ok').addEventListener('click', () => blockConfirm && blockConfirm.run());
         return modal;
     }
 
-    function openBlockConfirm(button) {
+    function openBlockConfirm(button, kind) {
         const target = mm.opponent;
         if (blockConfirm || !target) return;
         const modal = document.getElementById('mm-block-modal') || buildBlockConfirm();
+        const dialog = OPPONENT_DIALOGS[kind];
         // 名前は対局者バーと同じもの（表示直前のフィルタを通した値）。名前の無い相手は「この相手」
         const name = getOpponentDisplayName(onlineState.match, onlineState.side) || target.name;
-        const subject = name ? withHonorific(name) : 'この相手';
-        document.getElementById('mm-block-name').textContent = name || '';
-        document.getElementById('mm-block-honorific').textContent = name ? subject.slice(name.length) : subject;
-        blockConfirm = { target: { key: target.key, name: name || '' }, returnFocus: button };
+        const lead = document.getElementById('mm-block-lead');
+        lead.innerHTML = dialog.lead;
+        if (kind === 'block') {
+            lead.insertAdjacentHTML('afterbegin', '<b></b><span></span>');
+            lead.firstChild.textContent = name || '';
+            lead.children[1].textContent = name ? withHonorific(name).slice(name.length) : 'この相手';
+        }
+        document.getElementById('mm-block-title').textContent = dialog.title;
+        const note = document.getElementById('mm-block-note');
+        note.innerHTML = dialog.note || '';
+        note.hidden = !dialog.note;
+        document.getElementById('mm-report-block-row').hidden = kind !== 'report' || !opponentActions().includes('block');
+        document.getElementById('mm-report-block').checked = true;
+        document.getElementById('mm-block-error').hidden = true;
+        const ok = document.getElementById('mm-block-ok');
+        ok.textContent = dialog.ok;
+        ok.disabled = false;
+        blockConfirm = { run: dialog.run, target, name: name || '', returnFocus: button };
         setModalOpen(modal, true); // 上下のアンカー広告の下に見出しと✕が潜らないようにする
         document.body.classList.add('modal-open');
         document.addEventListener('keydown', handleBlockConfirmKeydown);
-        document.getElementById('mm-block-ok').focus({ preventScroll: true });
+        ok.focus({ preventScroll: true });
+    }
+
+    async function sendReport() {
+        const current = blockConfirm;
+        const { target } = current;
+        const ok = document.getElementById('mm-block-ok');
+        const error = document.getElementById('mm-block-error');
+        const alsoBlock = !document.getElementById('mm-report-block-row').hidden && document.getElementById('mm-report-block').checked;
+        ok.disabled = true;
+        error.hidden = true;
+        const res = await onlineApi(`/rooms/${encodeURIComponent(target.room)}/report`, { method: 'POST' }).catch(() => null);
+        if (res?.ok) {
+            target.reported = true;
+            track('player_report', {});
+            if (alsoBlock) {
+                blockPlayer(target.key, current.name);
+                track('player_block', {});
+            }
+            if (typeof updatePlayerBars === 'function') updatePlayerBars();
+            if (blockConfirm === current) closeBlockConfirm();
+            showReportToast('通報しました');
+            return;
+        }
+        const limitText = res?.error?.code === 'report_limited' && '通報は1日5件までです。';
+        // 返事を待つ間に閉じた・対局が終わって閉じたときは、確認画面の代わりに画面の下に出す
+        if (blockConfirm !== current) {
+            showReportToast(limitText || '通報できませんでした');
+            return;
+        }
+        error.textContent = limitText || '送信できませんでした。もう一度お試しください。';
+        error.hidden = false;
+        ok.disabled = false;
+        ok.focus({ preventScroll: true });
+    }
+
+    function showReportToast(text) {
+        const toast = document.createElement('div');
+        toast.className = 'mm-toast is-resume is-note';
+        toast.setAttribute('role', 'status');
+        document.body.appendChild(toast);
+        const stop = watchBottomBand(toast);
+        // 文字は入れ物を置いてから入れる（組み立てた要素ごと挿すと読み上げられない）
+        requestAnimationFrame(() => {
+            toast.innerHTML = `<b>${text}</b>`;
+            toast.classList.add('visible');
+        });
+        setTimeout(() => { stop(); toast.remove(); }, 2500);
     }
 
     function closeBlockConfirm() {
@@ -2737,11 +2838,9 @@
     }
 
     function confirmBlock() {
-        const target = blockConfirm && blockConfirm.target;
-        if (!target) return;
-        blockPlayer(target.key, target.name);
+        blockPlayer(blockConfirm.target.key, blockConfirm.name);
         track('player_block', {});
-        // 名前欄を「ブロック中」にして「︙」を消してから閉じる（消えた「︙」にはフォーカスを戻さない）
+        // 名前欄を「ブロック中」にし、「︙」を出すか消すかを決めてから閉じる（消えた「︙」にはフォーカスを戻さない）
         if (typeof updatePlayerBars === 'function') updatePlayerBars();
         closeBlockConfirm();
     }

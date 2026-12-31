@@ -774,6 +774,7 @@ const matchmakingBridge = {
     awayStats: null,
     /** いまの相手をブロックできるか。'blockable' | 'blocked' | null（人の相手でない・符号が届いていない） */
     opponentBlockState: null,
+    hasOpponentMenu: null,
 };
 
 const ONLINE_API_BASE = '/api';
@@ -2920,11 +2921,11 @@ function updatePlayerBars() {
             nameElement.classList.toggle('is-sending', sending);
         }
 
-        // 「︙」は人の相手で、まだブロックしていないときだけ。出ている間は名前の行と切断の帯の右を空ける
-        const blockable = !isMine && matchmakingBridge.opponentBlockState?.() === 'blockable';
-        bar.classList.toggle('has-menu', blockable);
+        // 「︙」は人の相手で、ブロックか通報がまだできるときだけ。出ている間は名前の行と切断の帯の右を空ける
+        const hasMenu = !isMine && matchmakingBridge.hasOpponentMenu?.() === true;
+        bar.classList.toggle('has-menu', hasMenu);
         const menuElement = playerBarMenuElements[side];
-        if (menuElement) menuElement.hidden = !blockable;
+        if (menuElement) menuElement.hidden = !hasMenu;
 
         const alertElement = playerBarAlertElements[side];
         if (alertElement) {

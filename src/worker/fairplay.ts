@@ -70,6 +70,21 @@ export function parseLineConfig(raw: string | undefined): FairplayLineConfig | n
   return cachedConfig;
 }
 
+/** 通報された人の再審査の基準。直近の moves 手の平均が avg 点以下なら制限し、次の再審査は gap 局たってから受け付ける */
+export type ReportRule = { moves: number; avg: number; gap: number };
+
+/**
+ * FAIRPLAY_CONFIG の judge.report を読む。無い・値が欠けているときは null（通報を記録するだけで、再審査はしない）。
+ * 自動の判定の設定と別に読むのは、ここが欠けても自動の判定と今の制限を止めないため
+ */
+export function parseReportRule(raw: string | undefined): ReportRule | null {
+  try {
+    return pick((JSON.parse(raw ?? "") as { judge?: { report?: unknown } }).judge?.report, ["moves", "avg", "gap"]);
+  } catch {
+    return null;
+  }
+}
+
 /** 並ぶときの判定。設定が無ければ制限しない。releaseBefore より前に判定した制限も効かせない */
 export function isRestricted(
   config: FairplayLineConfig | null,
@@ -250,7 +265,7 @@ export interface FairplayScorerStub {
 const WAKE_TIMEOUT_MS = 5_000;
 
 /**
- * 候補の人の終局を採点の Worker に知らせる。失敗しても投げない（次の終局でまた知らせる）。
+ * 候補の人・調査中の人の終局を採点の Worker に知らせる。失敗しても投げない（次の終局でまた知らせる）。
  * 設定（FAIRPLAY_CONFIG）も一緒に渡し、採点の Worker はそれを覚えて基準（judge）に使う
  * （秘密の設定値を将棋Webの Worker の1か所だけに置くため）
  */

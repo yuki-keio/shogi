@@ -25,6 +25,7 @@ import type {
   MoveResult,
   RoomResult,
   PublicRoomInfo,
+  ReportResult,
   ServerWsMessage,
   SidePref,
   TimeControlType,
@@ -33,7 +34,8 @@ import type { Env } from "./env";
 import { QUICK_RESIGN_MAX_MOVES, type Score } from "./rating";
 import { applyMatchRating, type PlayerBefore } from "./rating_store";
 import { saveStrategies } from "./strategies";
-import { detectLines, FP_CANDIDATE, FP_NONE, parseLineConfig, wakeScorer } from "./fairplay";
+import { detectLines, FP_CANDIDATE, FP_NONE, parseLineConfig, parseReportRule, wakeScorer } from "./fairplay";
+import { recordReport, startReview } from "./report";
 import {
   appendPly,
   clampAway,
@@ -175,6 +177,9 @@ type MatchRow = {
   // 記録の保存で使う）。実力値が付かなかった対局は NULL
   fp_meta: string | null;
   record_attempts: number | null;
+  // その席の人がソフト指しを通報されたら 1（report.ts）
+  sente_reported: number;
+  gote_reported: number;
 };
 
 // 先手から見た結果。実力値は先手視点の1つの数字で持ち回す
@@ -192,6 +197,12 @@ function isQuickResign(row: MatchRow): boolean {
   // だれかと対戦は必ず平手で先手から指す。先手の手数は切り上げ、後手の手数は切り捨て
   const resignerMoves = row.winner === GOTE ? Math.ceil(moveCount / 2) : Math.floor(moveCount / 2);
   return resignerMoves <= QUICK_RESIGN_MAX_MOVES;
+}
+
+/** この対局でソフト指しを通報された人 */
+function reportedUids(row: MatchRow): string[] {
+  const uids = [row.sente_reported ? row.sente_uid : null, row.gote_reported ? row.gote_uid : null];
+  return uids.filter((uid) => uid !== null);
 }
 
 type WsAttachment = { side: Player; uid: string; openedAt: number };
@@ -261,7 +272,9 @@ export class MatchRoom extends DurableObject<Env> {
         gote_device TEXT,
         record_state INTEGER NOT NULL DEFAULT 0,
         record_attempts INTEGER NOT NULL DEFAULT 0,
-        fp_meta TEXT
+        fp_meta TEXT,
+        sente_reported INTEGER NOT NULL DEFAULT 0,
+        gote_reported INTEGER NOT NULL DEFAULT 0
       )
     `);
   }
@@ -305,6 +318,8 @@ export class MatchRoom extends DurableObject<Env> {
       "ALTER TABLE match ADD COLUMN record_state INTEGER NOT NULL DEFAULT 0",
       "ALTER TABLE match ADD COLUMN record_attempts INTEGER NOT NULL DEFAULT 0",
       "ALTER TABLE match ADD COLUMN fp_meta TEXT",
+      "ALTER TABLE match ADD COLUMN sente_reported INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE match ADD COLUMN gote_reported INTEGER NOT NULL DEFAULT 0",
     ]) {
       try {
         this.ctx.storage.sql.exec(ddl);
@@ -675,60 +690,67 @@ export class MatchRoom extends DurableObject<Env> {
     const complete = [row.ply_ms, row.ply_away, row.ply_away_ms].every(
       (list) => plyCount(list) === moves.length,
     );
-    if (!complete) {
-      this.ctx.storage.sql.exec("UPDATE match SET record_state = 1 WHERE id = 1");
-      return;
-    }
     // ソフト指しの自動制限（fairplay.ts）。対局前に判定済み・候補だった人は1段目を計算しない
     const meta = parseFpMeta(row.fp_meta);
     const config = parseLineConfig(this.env.FAIRPLAY_CONFIG);
     const undecided = (before: PlayerBefore | undefined) => (before?.fpState ?? FP_NONE) === FP_NONE;
-    let windows: SavedWindows;
-    try {
-      windows = await saveGameRecord(
-        this.env.RECORDS,
-        {
-          roomCode: row.room_code,
-          startedAt: row.started_at,
-          endedAt: row.ended_at ?? nowMs,
-          senteUid: row.sente_uid,
-          goteUid: row.gote_uid!,
-          winner: row.winner,
-          resultReason: row.result_reason,
-          moves,
-          plyMs: row.ply_ms ?? "",
-          plyAway: row.ply_away ?? "",
-          plyAwayMs: row.ply_away_ms ?? "",
-          senteDevice: normalizeDevice(row.sente_device),
-          goteDevice: normalizeDevice(row.gote_device),
-          senteRatingAfter: row.sente_rating,
-          senteRatingDelta: row.sente_rating_delta,
-          goteRatingAfter: row.gote_rating,
-          goteRatingDelta: row.gote_rating_delta,
-          senteRank: row.sente_rank,
-          goteRank: row.gote_rank,
-          senteFresh: meta?.sente.games === 0,
-          goteFresh: meta?.gote.games === 0,
-        },
-        nowMs,
-        {
-          windows: config
-            ? { recentGames: config.recentGames, sente: undecided(meta?.sente), gote: undecided(meta?.gote) }
-            : null,
-        },
-      );
-      this.ctx.storage.sql.exec("UPDATE match SET record_state = 1 WHERE id = 1");
-    } catch (e) {
-      const attempts = (row.record_attempts ?? 0) + 1;
-      this.ctx.storage.sql.exec(
-        "UPDATE match SET record_attempts = ?, record_state = ? WHERE id = 1",
-        attempts,
-        attempts >= RECORD_MAX_ATTEMPTS ? 1 : 0,
-      );
-      console.warn(`[GAME_RECORD] save failed (attempt ${attempts}): ${String(e)}`);
-      return;
+    const attempts = (row.record_attempts ?? 0) + 1;
+    /** 失敗を数え、もう一度やり直すなら true */
+    const retryLater = (tag: string, e: unknown) => {
+      this.ctx.storage.sql.exec("UPDATE match SET record_attempts = ? WHERE id = 1", attempts);
+      console.warn(`[${tag}] save failed (attempt ${attempts}): ${String(e)}`);
+      return attempts < RECORD_MAX_ATTEMPTS;
+    };
+    let windows: SavedWindows | null = null;
+    if (complete) {
+      try {
+        windows = await saveGameRecord(
+          this.env.RECORDS,
+          {
+            roomCode: row.room_code,
+            startedAt: row.started_at,
+            endedAt: row.ended_at ?? nowMs,
+            senteUid: row.sente_uid,
+            goteUid: row.gote_uid!,
+            winner: row.winner,
+            resultReason: row.result_reason,
+            moves,
+            plyMs: row.ply_ms ?? "",
+            plyAway: row.ply_away ?? "",
+            plyAwayMs: row.ply_away_ms ?? "",
+            senteDevice: normalizeDevice(row.sente_device),
+            goteDevice: normalizeDevice(row.gote_device),
+            senteRatingAfter: row.sente_rating,
+            senteRatingDelta: row.sente_rating_delta,
+            goteRatingAfter: row.gote_rating,
+            goteRatingDelta: row.gote_rating_delta,
+            senteRank: row.sente_rank,
+            goteRank: row.gote_rank,
+            senteFresh: meta?.sente.games === 0,
+            goteFresh: meta?.gote.games === 0,
+          },
+          nowMs,
+          {
+            windows: config
+              ? { recentGames: config.recentGames, sente: undecided(meta?.sente), gote: undecided(meta?.gote) }
+              : null,
+          },
+        );
+      } catch (e) {
+        if (retryLater("GAME_RECORD", e)) return;
+      }
     }
-    if (config) await this.applyFairplay(config, row, meta, windows, nowMs);
+    // 通報された人の再審査は、この対局も採点に入るように記録の後で始める。始められなければ記録からやり直す
+    // （記録は二重に入らない）
+    try {
+      await this.startReviews(nowMs);
+    } catch (e) {
+      if (retryLater("REPORT", e)) return;
+    }
+    // 🔴 startReviews が通報を見終えてからここまでに await を挟まない。挟むと、その間の通報が再審査されない
+    this.ctx.storage.sql.exec("UPDATE match SET record_state = 1 WHERE id = 1");
+    if (config) await this.applyFairplay(config, this.loadRow() ?? row, meta, windows, nowMs);
+    if (!windows) return;
     try {
       await saveStrategies(this.env.DB, { sente: row.sente_uid, gote: row.gote_uid! }, moves);
     } catch (e) {
@@ -736,22 +758,39 @@ export class MatchRoom extends DurableObject<Env> {
     }
   }
 
+  /** この対局で通報された人の再審査を始める（report.ts）。DB を待つ間に届いた通報も拾う */
+  private async startReviews(nowMs: number): Promise<void> {
+    const rule = parseReportRule(this.env.FAIRPLAY_CONFIG);
+    if (!rule) return;
+    const started = new Set<string>();
+    for (;;) {
+      const row = this.loadRow();
+      const uid = row && reportedUids(row).find((reported) => !started.has(reported));
+      if (!uid) return;
+      await startReview(this.env.DB, uid, rule.gap, nowMs);
+      started.add(uid);
+    }
+  }
+
   /**
-   * 1段目の線に当たった人を「候補」にし、候補の人の終局を採点の Worker に知らせる（fairplay.ts）。
+   * 1段目の線に当たった人を「候補」にし、候補の人・調査中の人・この対局で通報された人の終局を
+   * 採点の Worker に知らせる（fairplay.ts）。windows は、記録を保存できなかったときは null。
    * 🔴 記録の保存の後に行い、失敗しても記録のやり直しや勝敗には響かせない（次の終局でまた判定する）
    */
   private async applyFairplay(
     config: NonNullable<ReturnType<typeof parseLineConfig>>,
     row: MatchRow,
     meta: FpMeta | null,
-    windows: SavedWindows,
+    windows: SavedWindows | null,
     nowMs: number,
   ): Promise<void> {
+    const reported = reportedUids(row);
     for (const side of ["sente", "gote"] as const) {
       const uid = side === "sente" ? row.sente_uid : row.gote_uid;
       if (!uid) continue;
-      let wake = meta?.[side].fpState === FP_CANDIDATE;
-      const w = windows[side];
+      const before = meta?.[side];
+      let wake = before?.fpState === FP_CANDIDATE || before?.reviewing === true || reported.includes(uid);
+      const w = windows?.[side];
       const lines = w ? detectLines(config, w.cum, w.recent) : [];
       if (lines.length > 0) {
         try {
@@ -1284,6 +1323,41 @@ export class MatchRoom extends DurableObject<Env> {
       return { ok: false, error: err("rate_limited", "Too many requests") };
     }
     return this.handleResign(params.side, params.uid, params.expectedRevision, now);
+  }
+
+  /**
+   * 相手をソフト指しで通報する（だれかと対戦だけ。対局中も終局後も）。相手はこの部屋の席から決める。
+   * 記録の保存が済んでいればここで再審査を始め、まだなら saveRecord が始める
+   */
+  async report(params: { side: Player; uid: string }): Promise<ReportResult> {
+    const now = Date.now();
+    if (await this.limitRequest(params.uid, now)) {
+      return { ok: false, error: err("rate_limited", "Too many requests") };
+    }
+    const row = this.activeRow(now);
+    if (!row) return { ok: false, error: err("not_found", "Room not found (or expired)") };
+    if (!this.uidMatchesSeat(row, params.side, params.uid)) {
+      return { ok: false, error: err("forbidden", "You are not a participant of this room") };
+    }
+    if (row.match_type !== "matchmaking" || !this.bothSeated(row)) {
+      return { ok: false, error: err("not_reportable", "This match cannot be reported") };
+    }
+    const target = params.side === SENTE ? GOTE : SENTE;
+    const targetUid = target === SENTE ? row.sente_uid : row.gote_uid!;
+    const kept = await recordReport(this.env.RECORDS, {
+      roomCode: row.room_code,
+      reporterUid: params.uid,
+      targetUid,
+      nowMs: now,
+    });
+    if (!kept) return { ok: false, error: err("report_limited", "Daily report limit reached") };
+    this.ctx.storage.sql.exec(`UPDATE match SET ${target}_reported = 1 WHERE id = 1`);
+    if (this.loadRow()?.record_state) {
+      await this.startReviews(now);
+      // 採点中は返事が遅れるので、通報した人を待たせない
+      this.ctx.waitUntil(wakeScorer(this.env.FAIRPLAY, targetUid, this.env.FAIRPLAY_CONFIG ?? ""));
+    }
+    return { ok: true };
   }
 
   // 手と投了は HTTP・WS のどちらから来ても、ここで席の持ち主かを確かめる。WS の接続は開いた時の席を

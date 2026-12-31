@@ -4666,6 +4666,7 @@ body.modal-open .menu-icon-btn {
 .mm-toast.is-resume > :only-child { margin-right: 4px; }
 .mm-toast.is-resume i { font: 13.5px/1.5 system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", Meiryo, sans-serif; color: #f7e4af; }
 .mm-toast.is-resume button { height: 40px; font-size: 14px; }
+.mm-toast.is-note { z-index: 2001; pointer-events: none; }
 .mm-toast .thinking-dots { margin-left: 8px; }
 .mm-toast .thinking-dots span { width: 5px; height: 5px; }
 
@@ -4862,6 +4863,7 @@ body.online-seeking #controls { display: none; }
 .mm-search-option,
 .mm-block-lead,
 .mm-block-note,
+.mm-block-error,
 .blocked-list { font-family: system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif; word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
 .mm-search-lead { margin: 0 0 10px; color: #3b2a1f; font-size: 15px; line-height: 1.7; text-align: left; }
 .mm-search-option { margin: 4px 0 18px; border-radius: 10px; }
@@ -4880,6 +4882,8 @@ body.online-seeking #controls { display: none; }
 /* ブロックの確認（online-match.js が生成）。外枠と書体は上の「対戦相手の探し方」と共用 */
 .mm-block-lead { margin: 0 0 8px; color: #3b2a1f; font-size: 15px; line-height: 1.7; text-align: left; }
 .mm-block-note { margin: 0 0 18px; color: #6b5140; font-size: 13px; line-height: 1.65; text-align: left; }
+.mm-block-card > [hidden] { display: none; }
+.mm-block-error { margin: -6px 0 14px; color: #a32020; font-size: 13px; line-height: 1.65; text-align: left; }
 
 /* 詰めチャレンジのデータが取れないときは盤を出さず状態カードだけで待つ */
 body.online-seeking.mm-no-tsume #board-area { display: none; }
